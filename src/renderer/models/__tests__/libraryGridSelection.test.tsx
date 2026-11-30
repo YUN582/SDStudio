@@ -1,3 +1,4 @@
+import { gridContextTargetIds } from '../gridSelection';
 import React, { useRef } from 'react';
 import { act, fireEvent, render } from '@testing-library/react';
 
@@ -155,4 +156,15 @@ test('dragging selected cards still uses the shared group reorder preview', () =
     fireEvent.mouseUp(window, { clientX: 30, clientY: 330 });
     expect(commit).toHaveBeenCalledWith('a', 'd', ['a', 'b']);
   } finally { document.elementFromPoint = previous; }
+});
+
+
+test('context targets do not create or replace a selection', () => {
+  const empty = new Set<string>();
+  expect(gridContextTargetIds('a', empty)).toEqual(['a']);
+  expect(empty.size).toBe(0);
+  const selected = new Set(['a', 'b']);
+  expect(gridContextTargetIds('b', selected)).toEqual(['a', 'b']);
+  expect(gridContextTargetIds('c', selected)).toEqual(['c']);
+  expect([...selected]).toEqual(['a', 'b']);
 });

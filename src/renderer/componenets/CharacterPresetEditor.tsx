@@ -1,4 +1,6 @@
 import { EmptyState } from './EmptyState';
+import { MenuItemLabel } from './ContextMenuList';
+import { gridContextTargetIds } from '../models/gridSelection';
 import HelpIcon from './HelpIcon';
 import { ProgressBar } from './ProgressIndicators';
 import * as React from 'react';
@@ -466,6 +468,7 @@ export function useCharacterPresetPanel({
   });
   const { selectedIds: selectedGlobalIds, setSelectedIds: setSelectedGlobalIds } = selection;
   const [contextId, setContextId] = useState<string>();
+  const [contextIds, setContextIds] = useState<string[]>([]);
   const { show: showContextMenu } = useContextMenu({ id: 'character-workspace-menu' });
   const applying = useRef(new Set<string>());
 
@@ -711,9 +714,9 @@ export function useCharacterPresetPanel({
   // 일괄 적용 (선택 모드): 선택한 프리셋들을 캐릭터 프롬프트로 순서대로 추가
   // 적용 (W4 다중 적용 — 기존 적용·수동 항목은 유지). 글로벌은 단건 적용과
   // 동일하게 먼저 프로젝트로 불러온(이미지 복사) 뒤 적용한다. 토스트 1회.
-  const bulkApplyCharacter = async () => {
+  const bulkApplyCharacter = async (ids = Array.from(selectedGlobalIds)) => {
     if (globalView) {
-      const entries = globalEntries.filter((e) => selectedGlobalIds.has(e.id));
+      const entries = globalEntries.filter((e) => ids.includes(e.id));
       if (entries.length === 0) return;
       // 되돌리기(U3b): 프로젝트로 복사 + 적용 = 1항목(복사한 이미지 파일은 남김). 라벨은 실제 로컬 이름(M1 U5)
       const { failures } = await instantiateGlobalCharacterPresetsRecorded(
@@ -843,13 +846,13 @@ export function useCharacterPresetPanel({
 
   // 선택 모드 일괄 삭제. 단건 삭제와 동일한 서비스 경로를 사용해 글로벌
   // 첨부 이미지 정리와 로컬 적용 상태 해제를 빠뜨리지 않는다.
-  const handleDeleteSelected = async () => {
+  const handleDeleteSelected = async (ids = Array.from(selectedGlobalIds)) => {
     const count = globalView
-      ? selectedGlobalIds.size
+      ? ids.length
       : selectedPresets.size;
     if (count === 0) return;
     // 글로벌 선택 삭제 = 되돌리기 한 항목(2026-11-18) · 2026-11-24 부터 휴지통으로(크기와 관계없이)
-    const globalIds = Array.from(selectedGlobalIds);
+    const globalIds = ids;
     let plan: Awaited<ReturnType<typeof prepareGlobalDelete>> | undefined;
     if (globalView) {
       try {
@@ -990,8 +993,7 @@ export function useCharacterPresetPanel({
   };
 
   // 일괄 선택 모드: 선택한 카드들을 한 번에 폴더로 이동 (이동 후 선택 해제)
-  const bulkMoveToFolder = async () => {
-    const ids = Array.from(selectedGlobalIds);
+  const bulkMoveToFolder = async (ids = Array.from(selectedGlobalIds)) => {
     if (ids.length === 0) return;
     const target = await pickFolderTarget(
       `선택한 ${ids.length}개를 어느 폴더로 이동할까요?`,
@@ -1406,7 +1408,7 @@ export function useCharacterPresetPanel({
             (globalView ? selectedGlobalIds.size : selectedPresets.size) ===
             0
           }
-          onClick={bulkApplyCharacter}
+          onClick={() => bulkApplyCharacter()}
         >
           <FaUserAlt className="inline mr-1" size={10} />
           선택 적용
@@ -1416,7 +1418,7 @@ export function useCharacterPresetPanel({
         <button
           className="px-3 py-1 rounded-lg text-xs font-medium btn-neutral text-body"
           disabled={selectedGlobalIds.size === 0}
-          onClick={bulkMoveToFolder}
+          onClick={() => bulkMoveToFolder()}
         >
           <FaFolder className="inline mr-1" size={10} />
           폴더로 이동
@@ -1439,7 +1441,7 @@ export function useCharacterPresetPanel({
         disabled={
           (globalView ? selectedGlobalIds.size : selectedPresets.size) === 0
         }
-        onClick={handleDeleteSelected}
+        onClick={() => handleDeleteSelected()}
       >
         <FaTrash className="inline mr-1" size={10} />
         선택 삭제
@@ -1580,7 +1582,7 @@ export function useCharacterPresetPanel({
           onToggleApply={workspace ? () => toggleGlobalApplied(entry) : undefined}
           onContextMenu={workspace ? event => {
             event.preventDefault(); event.stopPropagation();
-            if (!selectedGlobalIds.has(entry.id)) setSelectedGlobalIds(new Set([entry.id]));
+            setContextIds(gridContextTargetIds(entry.id, selectedGlobalIds));
             setContextId(entry.id); showContextMenu({ event });
           } : undefined}
           // 드래그 정렬·폴더 드롭은 전체 목록 기준 인덱스로 동작해야
@@ -1940,11 +1942,11 @@ export function useCharacterPresetPanel({
         {selectedGlobalIds.size > 0 && !cyclingMode && <div data-character-selection-bar="" className="scene-toolbar-row">
           <GridToolbarGroup id="character-selection" caption={`${selectedGlobalIds.size}개 선택`}>
             <LibraryAction label={allShownSelected ? '전체 해제' : '전체 선택'} icon={<FaCheckSquare />} onClick={toggleSelectAllShown} />
-            <button type="button" className="round-button back-sky h-8 gap-1.5 px-3 text-sm font-medium" onClick={bulkApplyCharacter}>
+            <button type="button" className="round-button back-sky h-8 gap-1.5 px-3 text-sm font-medium" onClick={() => bulkApplyCharacter()}>
               <FaUserAlt size={14} /><span>선택 적용</span>
             </button>
-            <LibraryAction label="폴더로 이동" icon={<FaFolder />} onClick={bulkMoveToFolder} />
-            <LibraryAction label="선택 삭제" tone="red" icon={<FaTrash />} onClick={handleDeleteSelected} />
+            <LibraryAction label="폴더로 이동" icon={<FaFolder />} onClick={() => bulkMoveToFolder()} />
+            <LibraryAction label="선택 삭제" tone="red" icon={<FaTrash />} onClick={() => handleDeleteSelected()} />
             <LibraryAction label="선택 해제" icon={<FaTimes />} onClick={selection.clear} />
           </GridToolbarGroup>
         </div>}
@@ -1997,15 +1999,15 @@ export function useCharacterPresetPanel({
         onClickCapture={workspace ? selection.onClickCapture : undefined}>
         {workspace && selection.overlay}{cardsArea}
         {workspace && <Menu id="character-workspace-menu" onVisibilityChange={contextMenuBackLayer('character-workspace-menu')}>
-          <Item onClick={() => { const entry = globalCharacterPresetService.get(contextId!); if (entry) void toggleGlobalApplied(entry); }} disabled={selectedGlobalIds.size !== 1}>
-            {contextId && isGlobalApplied(contextId) ? '적용 해제' : '캐릭터 적용'}
+          <Item onClick={() => { const entry = globalCharacterPresetService.get(contextId!); if (entry) void toggleGlobalApplied(entry); }} disabled={contextIds.length !== 1}>
+            <MenuItemLabel icon={<ActionIcon id="character-presets" size={14} />}>{contextId && isGlobalApplied(contextId) ? '적용 해제' : '캐릭터 적용'}</MenuItemLabel>
           </Item>
-          <Item onClick={bulkApplyCharacter}>선택한 캐릭터 적용</Item>
+          <Item onClick={() => bulkApplyCharacter(contextIds)}><MenuItemLabel icon={<ActionIcon id="character-presets" size={14} />}>선택한 캐릭터 적용</MenuItemLabel></Item>
           <Separator />
-          <Item disabled={selectedGlobalIds.size !== 1} onClick={() => { const entry = globalCharacterPresetService.get(contextId!); if (entry) handleEditGlobal(entry); }}>수정</Item>
-          <Item disabled={selectedGlobalIds.size !== 1} onClick={() => { const entry = globalCharacterPresetService.get(contextId!); if (entry) handleDuplicateGlobal(entry); }}>복제</Item>
-          <Item onClick={bulkMoveToFolder}>폴더로 이동</Item>
-          <Item onClick={handleDeleteSelected}>선택 삭제</Item>
+          <Item disabled={contextIds.length !== 1} onClick={() => { const entry = globalCharacterPresetService.get(contextId!); if (entry) handleEditGlobal(entry); }}><MenuItemLabel icon={<ActionIcon id="edit" size={14} />}>수정</MenuItemLabel></Item>
+          <Item disabled={contextIds.length !== 1} onClick={() => { const entry = globalCharacterPresetService.get(contextId!); if (entry) handleDuplicateGlobal(entry); }}><MenuItemLabel icon={<ActionIcon id="duplicate" size={14} />}>복제</MenuItemLabel></Item>
+          <Item onClick={() => bulkMoveToFolder(contextIds)}><MenuItemLabel icon={<FaFolder size={14} />}>폴더로 이동</MenuItemLabel></Item>
+          <Item onClick={() => handleDeleteSelected(contextIds)}><MenuItemLabel icon={<ActionIcon id="delete" size={14} />}>삭제</MenuItemLabel></Item>
         </Menu>}
       </div>,
     };

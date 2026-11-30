@@ -1,3 +1,4 @@
+import { MenuItemLabel } from './ContextMenuList';
 import { EmptyState } from './EmptyState';
 import * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
@@ -851,20 +852,20 @@ const ArtistLibraryTab = observer(({ isActive = true }: { isActive?: boolean }) 
       </div>
 
       <Menu id="artist-library-menu" onVisibilityChange={contextMenuBackLayer('artist-library-menu')}>
-        <Item disabled={selectedIds.size !== 1} onClick={() => { if (contextId) setOpenId(contextId); }}>상세·수정</Item>
+        <Item disabled={selectedIds.size !== 1} onClick={() => { if (contextId) setOpenId(contextId); }}><MenuItemLabel icon={<ActionIcon id="edit" size={14} />}>상세·수정</MenuItemLabel></Item>
         <Item onClick={() => {
           const tags = Array.from(selectedIds).map(id => artistLibraryService.getArtist(id)).filter(Boolean).map(artist => 'artist:' + artist!.name);
           void copyText(tags.join(', '), `작가 태그 ${tags.length}개를 복사했습니다`);
-        }}>작가 태그 복사</Item>
+        }}><MenuItemLabel icon={<ActionIcon id="copy" size={14} />}>작가 태그 복사</MenuItemLabel></Item>
         {(isMobile || appState.webSearchEnabled) && <Item disabled={selectedIds.size !== 1} onClick={() => {
           const artist = contextId && artistLibraryService.getArtist(contextId);
           if (artist) window.dispatchEvent(new CustomEvent('danbooru-search-request', { detail: { text: artist.name } }));
-        }}>Danbooru에서 검색</Item>}
+        }}><MenuItemLabel icon={<FaGlobe size={14} />}>Danbooru에서 검색</MenuItemLabel></Item>}
         <Separator />
-        <Item onClick={() => setArtistsFavoriteRecorded(selectedIds, true)}>즐겨찾기 지정</Item>
-        <Item onClick={() => setArtistsFavoriteRecorded(selectedIds, false)}>즐겨찾기 해제</Item>
+        <Item onClick={() => setArtistsFavoriteRecorded(selectedIds, true)}><MenuItemLabel icon={<ActionIcon id="artist-favorite" size={14} />}>즐겨찾기 지정</MenuItemLabel></Item>
+        <Item onClick={() => setArtistsFavoriteRecorded(selectedIds, false)}><MenuItemLabel icon={<ActionIcon id="artist-favorite" size={14} />}>즐겨찾기 해제</MenuItemLabel></Item>
         <Separator />
-        <Item onClick={doBulkDelete}>삭제</Item>
+        <Item onClick={doBulkDelete}><MenuItemLabel icon={<ActionIcon id="delete" size={14} />}>삭제</MenuItemLabel></Item>
       </Menu>
       {openId && <ArtistDetailModal artistId={openId} onClose={() => setOpenId(null)} />}
     </div>

@@ -13,9 +13,10 @@ import {
 } from 'react-icons/fa';
 import { ReorderDragPreview, useGridReorder } from './GridReorder';
 import { useLibraryGridSelection } from './LibraryGridSelection';
-import { focusGridSurface, gridCardUsesSelection } from '../models/gridSelection';
+import { focusGridSurface, gridCardUsesSelection, gridContextTargetIds } from '../models/gridSelection';
 import { GridSearchBar, GridToolbarGroup, LibraryAction, LibraryToolbar } from './GridToolbar';
 import { ActionIcon } from './ActionIcon';
+import { MenuItemLabel } from './ContextMenuList';
 import { LIBRARY_CARD_SELECTED, LibraryCardCaption, LibraryCardHover, LibraryCardSelection } from './LibraryCardVisuals';
 import { Menu, Item, Separator, useContextMenu } from 'react-contexify';
 import { contextMenuBackLayer } from './contextMenuBack';
@@ -282,6 +283,7 @@ export const GlobalPresetTab = observer(({ isActive = true }: { isActive?: boole
   const suppressClick = useRef(false);
   const [editing, setEditing] = useState<IGlobalPresetEntry | null>(null);
   const [contextId, setContextId] = useState<string>();
+  const [contextIds, setContextIds] = useState<string[]>([]);
   const { show: showContextMenu } = useContextMenu({ id: 'global-preset-menu' });
 
   const [draft, setDraft] = useState<Record<string, any> | null>(null);
@@ -434,14 +436,13 @@ export const GlobalPresetTab = observer(({ isActive = true }: { isActive?: boole
     await appState.exportGlobalPresetToPng(entry);
   };
 
-  const handleExportSelected = async () => {
-    const entries = allPresets.filter(entry => selectedIds.has(entry.id)).map(({ id, name }) => ({ id, name }));
+  const handleExportSelected = async (ids = Array.from(selectedIds)) => {
+    const entries = allPresets.filter(entry => ids.includes(entry.id)).map(({ id, name }) => ({ id, name }));
     await runGlobalPresetPngExport(entries);
   };
 
-  const handleBulkDelete = async () => {
-    if (selectedIds.size === 0) return;
-    const ids = Array.from(selectedIds);
+  const handleBulkDelete = async (ids = Array.from(selectedIds)) => {
+    if (ids.length === 0) return;
     // 선택 여러 건 = 되돌리기 한 항목(2026-11-18). 2026-11-24 부터 크기와 관계없이 전부 휴지통으로(종전 16MB 초과 영구 갈래 없음)
     let plan;
     try {
@@ -478,8 +479,8 @@ export const GlobalPresetTab = observer(({ isActive = true }: { isActive?: boole
   };
 
 
-  const handleBulkImportToSession = async () => {
-    if (selectedIds.size === 0) return;
+  const handleBulkImportToSession = async (ids = Array.from(selectedIds)) => {
+    if (ids.length === 0) return;
     if (!appState.curSession) {
       appState.pushMessage('세션을 먼저 선택해주세요.');
       return;
@@ -488,14 +489,14 @@ export const GlobalPresetTab = observer(({ isActive = true }: { isActive?: boole
     appState.setProgressDialog({
       text: '프로젝트에 추가하는 중...',
       done: 0,
-      total: selectedIds.size,
+      total: ids.length,
     });
     let done = 0;
     let fail = 0;
     const target = targetMode();
     // 되돌리기(U3b): 프로젝트에 추가된 그림체 전부 = 1항목(글로벌 쪽은 바뀌지 않음)
-    const undoRec = beginPresetListRecord(session, UNDO_TEXT.presetFromGlobal(selectedIds.size));
-    for (const id of Array.from(selectedIds)) {
+    const undoRec = beginPresetListRecord(session, UNDO_TEXT.presetFromGlobal(ids.length));
+    for (const id of ids) {
       try {
         await globalPresetService.instantiateIntoSession(session, id, target);
       } catch (e) {
@@ -505,7 +506,7 @@ export const GlobalPresetTab = observer(({ isActive = true }: { isActive?: boole
       appState.setProgressDialog({
         text: '프로젝트에 추가하는 중...',
         done,
-        total: selectedIds.size,
+        total: ids.length,
       });
     }
     appState.setProgressDialog(undefined);
@@ -516,10 +517,10 @@ export const GlobalPresetTab = observer(({ isActive = true }: { isActive?: boole
     exitMultiSelect();
   };
 
-  const handleBulkSetDefault = async (value: boolean) => {
-    if (selectedIds.size === 0) return;
+  const handleBulkSetDefault = async (value: boolean, ids = Array.from(selectedIds)) => {
+    if (ids.length === 0) return;
     // 한 동작 = 되돌리기 한 항목(2차 묶음 4 P5) — 개별 오류는 종전처럼 삼킨다
-    await setGlobalPresetsDefaultRecorded(Array.from(selectedIds), value);
+    await setGlobalPresetsDefaultRecorded(ids, value);
     exitMultiSelect();
   };
 
@@ -558,11 +559,11 @@ export const GlobalPresetTab = observer(({ isActive = true }: { isActive?: boole
               <LibraryAction label={visible.every(entry => selectedIds.has(entry.id)) ? '전체 해제' : '전체 선택'} icon={<FaCheckSquare />}
                 onClick={() => setSelectedIds(visible.every(entry => selectedIds.has(entry.id)) ? new Set() : new Set(visible.map(entry => entry.id)))} />
               <Tooltip content="선택한 프리셋을 프로젝트에 추가">
-                <button type="button" className="round-button back-sky h-8 px-3 text-sm" disabled={!selectedIds.size} onClick={handleBulkImportToSession}>선택 추가</button>
+                <button type="button" className="round-button back-sky h-8 px-3 text-sm" disabled={!selectedIds.size} onClick={() => handleBulkImportToSession()}>선택 추가</button>
               </Tooltip>
               <button type="button" className="round-button back-orange h-8 px-3 text-sm" disabled={!selectedIds.size} onClick={() => handleBulkSetDefault(true)}>기본 지정</button>
               <button type="button" className="round-button back-gray h-8 px-3 text-sm" disabled={!selectedIds.size} onClick={() => handleBulkSetDefault(false)}>기본 해제</button>
-              <LibraryAction label="선택 삭제" tone="red" icon={<FaTrash />} disabled={!selectedIds.size} onClick={handleBulkDelete} />
+              <LibraryAction label="선택 삭제" tone="red" icon={<FaTrash />} disabled={!selectedIds.size} onClick={() => handleBulkDelete()} />
               <LibraryAction label="선택 해제" icon={<FaTimes />} onClick={exitMultiSelect} />
             </GridToolbarGroup>
           </div>}
@@ -642,7 +643,7 @@ export const GlobalPresetTab = observer(({ isActive = true }: { isActive?: boole
                 onDelete={() => handleDelete(entry)}
                 onContextMenu={event => {
                   event.preventDefault(); event.stopPropagation();
-                  if (!selectedIds.has(entry.id)) setSelectedIds(new Set([entry.id]));
+                  setContextIds(gridContextTargetIds(entry.id, selectedIds));
                   setContextId(entry.id); showContextMenu({ event });
                 }}
               />
@@ -653,18 +654,18 @@ export const GlobalPresetTab = observer(({ isActive = true }: { isActive?: boole
       <Menu id="global-preset-menu" onVisibilityChange={contextMenuBackLayer('global-preset-menu')}>
         <Item onClick={() => {
           const entry = contextId && globalPresetService.get(contextId);
-          if (selectedIds.size === 1 && entry) void handleImportToSession(entry);
-          else void handleBulkImportToSession();
-        }}>프로젝트에 추가</Item>
-        <Item onClick={() => { void handleBulkSetDefault(true); }}>기본으로 지정</Item>
-        <Item onClick={() => { void handleBulkSetDefault(false); }}>기본 해제</Item>
+          if (contextIds.length === 1 && entry) void handleImportToSession(entry);
+          else void handleBulkImportToSession(contextIds);
+        }}><MenuItemLabel icon={<ActionIcon id="copy-to-project" size={14} />}>프로젝트에 추가</MenuItemLabel></Item>
+        <Item onClick={() => { void handleBulkSetDefault(true, contextIds); }}><MenuItemLabel icon={<ActionIcon id="pin-default" size={14} />}>기본으로 지정</MenuItemLabel></Item>
+        <Item onClick={() => { void handleBulkSetDefault(false, contextIds); }}><MenuItemLabel icon={<ActionIcon id="pin-default" size={14} />}>기본 해제</MenuItemLabel></Item>
         <Separator />
-        <Item disabled={selectedIds.size !== 1} onClick={() => {
+        <Item disabled={contextIds.length !== 1} onClick={() => {
           const entry = contextId && globalPresetService.get(contextId); if (entry) setEditing(entry);
-        }}>수정</Item>
-        <Item onClick={() => { void handleExportSelected(); }}>PNG로 내보내기</Item>
+        }}><MenuItemLabel icon={<ActionIcon id="edit" size={14} />}>수정</MenuItemLabel></Item>
+        <Item onClick={() => { void handleExportSelected(contextIds); }}><MenuItemLabel icon={<ActionIcon id="export" size={14} />}>PNG로 내보내기</MenuItemLabel></Item>
         <Separator />
-        <Item onClick={handleBulkDelete}>삭제</Item>
+        <Item onClick={() => handleBulkDelete(contextIds)}><MenuItemLabel icon={<ActionIcon id="delete" size={14} />}>삭제</MenuItemLabel></Item>
       </Menu>
       {draft && (
         <PresetEditModal title="새 글로벌 프리셋" initialName="" preset={draft}

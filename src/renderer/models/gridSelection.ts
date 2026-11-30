@@ -66,3 +66,9 @@ export function gridSelectionCanReceiveEscape() {
     !appState.configScreenOpen && !appState.pieceEditorOpen && !appState.findReplaceOpen &&
     !appState.batchInsertOpen && !appState.projectBrowserOpen && !hasOpenContextMenu();
 }
+
+
+/** Opening a card menu targets the selection only when the clicked card belongs to it. */
+export function gridContextTargetIds(id: string, selected: ReadonlySet<string>): string[] {
+  return selected.has(id) ? Array.from(selected) : [id];
+}
