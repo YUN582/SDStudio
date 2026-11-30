@@ -12,6 +12,8 @@ import {
   FaExchangeAlt,
   FaExpand,
   FaFolderOpen,
+  FaLink,
+  FaUnlink,
   FaRedoAlt,
   FaSearchPlus,
   FaShareSquare,
@@ -818,6 +820,10 @@ export const AppContextMenu = observer(() => {
     if (!path) return;
     await appState.saveImageAsGlobalPreset(path);
   };
+  const saveImageAsCharacterPreset = async (ctx: any) => {
+    const path = ctx.path?.[0];
+    if (path) await appState.saveImageAsCharacterPreset(path);
+  };
   const saveImageToArtistLibrary = async (ctx: any) => {
     const path = Array.isArray(ctx.path) ? ctx.path[0] : ctx.path;
     if (!path) return;
@@ -876,6 +882,8 @@ export const AppContextMenu = observer(() => {
       upscaleImages(ctx2).catch(() => appState.pushMessage('업스케일 예약 실패'));
     } else if (id === 'save-global') {
       saveImageAsGlobalPreset(ctx2);
+    } else if (id === 'save-character') {
+      void saveImageAsCharacterPreset(ctx2);
     } else if (id === 'save-artist') {
       saveImageToArtistLibrary(ctx2);
     } else if (id === 'reveal') {
@@ -912,6 +920,8 @@ export const AppContextMenu = observer(() => {
       }
     } else if (id === 'save-global') {
       saveImageAsGlobalPreset(props.ctx);
+    } else if (id === 'save-character') {
+      void saveImageAsCharacterPreset(props.ctx);
     } else if (id === 'save-artist') {
       saveImageToArtistLibrary(props.ctx);
     } else if (id === 'reveal') {
@@ -997,6 +1007,8 @@ export const AppContextMenu = observer(() => {
       void historyImageSettings(ctx);
     } else if (id === 'save-global') {
       void appState.saveImageAsGlobalPreset(ctx.entry.path);
+    } else if (id === 'save-character') {
+      void appState.saveImageAsCharacterPreset(ctx.entry.path);
     } else if (id === 'open-image') {
       ctx.onOpenImage?.();
     } else if (id === 'clipboard') {
@@ -1114,37 +1126,36 @@ export const AppContextMenu = observer(() => {
           </MenuItemLabel>
         </Item>
         {/* 변형 탭 전용 일괄 작업(2026-10-04 P2~P4) — 대량 작업 메뉴와 같은 흐름에 이미 고른 씬을 넘긴다.
-            대량 작업 메뉴는 글자(이모지 접두) 항목이라 같은 기능의 아이콘이 없다 → 빈 칸 */}
+            동작에 맞는 공용 아이콘을 표시한다. */}
         {appState.contextSceneType === 'inpaint' && (
           <Item id="variant-attach-image" onClick={handleSceneItemClick}>
-            <MenuItemLabel>
+            <MenuItemLabel icon={<ActionIcon id="import" size={I} />}>
               {selCount > 1 ? `선택한 씬(${selCount})에 이미지 첨부` : '해당 씬에 이미지 첨부'}
             </MenuItemLabel>
           </Item>
         )}
         {appState.contextSceneType === 'inpaint' && (
           <Item id="variant-apply-mask" onClick={handleSceneItemClick}>
-            <MenuItemLabel>
+            <MenuItemLabel icon={<ActionIcon id="inpaint" size={I} />}>
               {selCount > 1 ? `선택한 씬(${selCount})에 인페인트 마스크 적용` : '해당 씬에 인페인트 마스크 적용'}
             </MenuItemLabel>
           </Item>
         )}
         {appState.contextSceneType === 'inpaint' && (
           <Item id="variant-strength" onClick={handleSceneItemClick}>
-            <MenuItemLabel>
+            <MenuItemLabel icon={<ActionIcon id="gen-settings" size={I} />}>
               {selCount > 1 ? `선택한 씬(${selCount}) 강도·노이즈 변경` : '해당 씬 강도·노이즈 변경'}
             </MenuItemLabel>
           </Item>
         )}
         <Separator />
-        {/* 시드 그룹은 다른 화면에도 아이콘이 없다 → 빈 칸 */}
         {selCount > 1 && (
           <Item id="seed-group-set" onClick={handleSceneItemClick}>
-            <MenuItemLabel>선택한 씬 시드 그룹 설정 ({selCount})</MenuItemLabel>
+            <MenuItemLabel icon={<FaLink size={I} />}>선택한 씬 시드 그룹 설정 ({selCount})</MenuItemLabel>
           </Item>
         )}
         <Item id="seed-group-remove" onClick={handleSceneItemClick}>
-          <MenuItemLabel>
+          <MenuItemLabel icon={<FaUnlink size={I} />}>
             {selCount > 0
               ? '선택한 씬을 시드 그룹에서 제외'
               : '현재 시드 그룹 해제'}
@@ -1159,13 +1170,11 @@ export const AppContextMenu = observer(() => {
           </MenuItemLabel>
         </Item>
         <Separator />
-        {/* 이미지 모두 삭제 두 줄 = 빈 칸 — 빗자루(empty-image-trash)는 「삭제 이미지 일괄 비우기」 뜻이라
-            휴지통으로 옮기는 이 동작과 헷갈리고, 한 줄에만 붙이면 두 줄이 다른 동작처럼 보인다 */}
         <Item id="delete-all-selected-images" onClick={handleSceneItemClick}>
-          <MenuItemLabel>선택한 씬 이미지 모두 삭제</MenuItemLabel>
+          <MenuItemLabel icon={<ActionIcon id="delete" size={I} />}>선택한 씬 이미지 모두 삭제</MenuItemLabel>
         </Item>
         <Item id="delete-all-selected-images-except-fav" onClick={handleSceneItemClick}>
-          <MenuItemLabel>선택한 씬 이미지 모두 삭제 (즐겨찾기 제외)</MenuItemLabel>
+          <MenuItemLabel icon={<ActionIcon id="delete" size={I} />}>선택한 씬 이미지 모두 삭제 (즐겨찾기 제외)</MenuItemLabel>
         </Item>
       </Menu>
       <Menu id={ContextMenuType.GallaryImage} onVisibilityChange={contextMenuBackLayer(ContextMenuType.GallaryImage)}>
@@ -1221,6 +1230,10 @@ export const AppContextMenu = observer(() => {
         <Item id="save-global" onClick={handleImageItemClick2}>
           <MenuItemLabel icon={<ActionIcon id="add-scene" size={I} />}>글로벌 프리셋 추가</MenuItemLabel>
         </Item>
+        <Item id="save-character" onClick={handleImageItemClick2}>
+          <MenuItemLabel icon={<ActionIcon id="character-presets" size={I} />}>캐릭터 프리셋 추가</MenuItemLabel>
+        </Item>
+        <Separator />
         <Item id="save-artist" onClick={handleImageItemClick2}>
           <MenuItemLabel icon={<ActionIcon id="artist" size={I} />}>작가 라이브러리에 저장</MenuItemLabel>
         </Item>
@@ -1263,6 +1276,10 @@ export const AppContextMenu = observer(() => {
         <Item id="save-global" onClick={handleImageItemClick}>
           <MenuItemLabel icon={<ActionIcon id="add-scene" size={I} />}>글로벌 프리셋 추가</MenuItemLabel>
         </Item>
+        <Item id="save-character" onClick={handleImageItemClick}>
+          <MenuItemLabel icon={<ActionIcon id="character-presets" size={I} />}>캐릭터 프리셋 추가</MenuItemLabel>
+        </Item>
+        <Separator />
         <Item id="save-artist" onClick={handleImageItemClick}>
           <MenuItemLabel icon={<ActionIcon id="artist" size={I} />}>작가 라이브러리에 저장</MenuItemLabel>
         </Item>
@@ -1309,6 +1326,9 @@ export const AppContextMenu = observer(() => {
         )}
         <Item id="save-global" onClick={handleHistoryItemClick}>
           <MenuItemLabel icon={<ActionIcon id="add-scene" size={I} />}>글로벌 프리셋 추가</MenuItemLabel>
+        </Item>
+        <Item id="save-character" onClick={handleHistoryItemClick}>
+          <MenuItemLabel icon={<ActionIcon id="character-presets" size={I} />}>캐릭터 프리셋 추가</MenuItemLabel>
         </Item>
         <Separator />
         <Item id="delete" onClick={handleHistoryItemClick}>

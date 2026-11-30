@@ -1518,6 +1518,44 @@ export class AppState {
     }
   }
 
+  async saveImageAsCharacterPreset(path: string): Promise<void> {
+    try {
+      const data = await backend.readDataFile(path);
+      if (!data) throw new Error('이미지를 읽을 수 없습니다.');
+      const base64 = dataUriToBase64(data);
+      const job = await extractPromptDataFromBase64(base64);
+      const characters = (job?.characterPrompts ?? []).filter(character => character.enabled !== false && character.prompt.trim());
+      let character = characters[0];
+      if (characters.length > 1) {
+        const choice = await this.pushDialogAsync({
+          type: 'select', text: '추가할 캐릭터를 선택하세요',
+          items: characters.map((item, index) => ({ text: item.prompt, value: String(index) })),
+        });
+        if (choice === undefined) return;
+        character = characters[Number(choice)];
+      }
+      let prompt = character?.prompt ?? job?.prompt ?? '';
+      if (!prompt.trim()) {
+        const entered = await this.pushDialogAsync({ type: 'textarea-confirm', text: '캐릭터 프롬프트를 입력하세요' });
+        if (!entered?.trim()) return;
+        prompt = entered;
+      }
+      if (!globalCharacterPresetService.loaded) await globalCharacterPresetService.load();
+      const name = await promptName({ title: '캐릭터 프리셋 이름을 입력하세요', kind: 'globalPreset',
+        existing: value => !!globalCharacterPresetService.getByName(value) });
+      if (!name) return;
+      const preset = new CharacterPreset();
+      preset.name = name;
+      preset.characterPrompt = prompt;
+      preset.characterUC = character?.uc ?? job?.uc ?? '';
+      preset.representativeImage = await globalCharacterPresetService.storeReferenceForEditor(base64);
+      const entry = await globalCharacterPresetService.addPresetObject(preset);
+      this.pushMessage(`"${entry.name}" 캐릭터 프리셋을 추가했습니다.`);
+    } catch (error: any) {
+      this.pushMessage('캐릭터 프리셋 추가 실패: ' + (error.message || error), 'error');
+    }
+  }
+
   // 생성 이미지 우클릭 → "작가 라이브러리에 저장": 새 작가 / 기존 작가 선택.
   async saveImageToArtistLibrary(path: string): Promise<void> {
     try {
