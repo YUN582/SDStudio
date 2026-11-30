@@ -492,8 +492,10 @@ export const ImageHistoryPanel = observer(({ onOpenImage }: { onOpenImage: (entr
         >
           <div className="flex-none px-3 py-2 flex items-center justify-between">
             <span className="text-sm font-semibold gray-label">히스토리</span>
-            <HistoryColumnsToggle />
-            <HistoryViewOpenButton />
+            <div className="ml-auto flex items-center gap-2">
+              <HistoryColumnsToggle />
+              <HistoryViewOpenButton />
+            </div>
           </div>
           <HistoryList onOpenImage={onOpenImage} />
         </div>

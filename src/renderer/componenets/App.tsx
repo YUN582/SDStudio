@@ -607,7 +607,7 @@ export const App = observer(() => {
 
   const tabs = [
     {
-      label: '이미지생성',
+      label: '이미지 생성',
       content: (isActive: boolean) => <QueueControl type="scene" isActive={isActive} showPannel />,
       emoji: <FaImages />,
       onClick: () => {
@@ -615,7 +615,7 @@ export const App = observer(() => {
       },
     },
     {
-      label: '이미지변형',
+      label: '이미지 변형',
       content: (isActive: boolean) => <QueueControl type="inpaint" isActive={isActive} showPannel />,
       emoji: <FaPenFancy />,
       onClick: () => {
