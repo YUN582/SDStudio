@@ -474,7 +474,7 @@ export const ExternalImageView = observer(
       }
     };
 
-    const generationRows: { label: string; value: React.ReactNode; applied?: boolean }[] = job ? [
+    const modelRows: { label: string; value: React.ReactNode }[] = job ? [
       { label: '모델', value: job.naiDiagnostics?.model ?? importedModel ?? '알 수 없음' },
       ...(job.naiDiagnostics?.modelHash ? [{ label: '모델 해시', value: job.naiDiagnostics.modelHash }] : []),
       ...(job.naiDiagnostics ? [
@@ -484,6 +484,8 @@ export const ExternalImageView = observer(
         { label: '투명 배경', value: job.naiDiagnostics.transparentBackground ? 'ON' : 'OFF' },
         ...(job.naiDiagnostics.straightAlpha !== undefined ? [{ label: 'Straight alpha', value: job.naiDiagnostics.straightAlpha ? 'ON' : 'OFF' }] : []),
       ] : []),
+    ] : [];
+    const parameterRows: { label: string; value: React.ReactNode }[] = job ? [
       { label: '스텝', value: job.steps ?? '-' },
       { label: '가이던스', value: job.promptGuidance ?? '-' },
       { label: 'CFG 리스케일', value: job.cfgRescale ?? '-' },
@@ -493,16 +495,19 @@ export const ExternalImageView = observer(
       { label: 'Euler A 버그', value: job.deliberateEulerAncestralBug ? 'ON' : 'OFF' },
       { label: '캐릭터 좌표', value: job.useCoords ? 'ON' : 'OFF' },
       { label: 'Legacy UC', value: job.legacyPromptConditioning ? 'ON' : 'OFF' },
-      { label: '시드', value: job.seed ?? '없음', applied: options.seed && !isGlobalTarget },
-      ...(hasResolution ? [{ label: '해상도', value: job.resolution!.width + ' × ' + job.resolution!.height, applied: options.resolution && !!scene && !isGlobalTarget }] : []),
     ] : [];
-    const choice = (key: keyof ImportOptions, label: string, disabled = false) => (
-      <label className={'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-default ' + (disabled ? 'opacity-40' : 'cursor-pointer hover:bg-[var(--c-surface)]')}>
-        <input type="checkbox" checked={!disabled && options[key]} disabled={disabled || importing}
-          onChange={event => setOpt(key, event.target.checked)} className="w-4 h-4 accent-sky-500 flex-none" />
+    const choice = (key: keyof ImportOptions, label: string, disabled = false, accessibleLabel = label) => (
+      <label className={'sds-metadata-choice' + (disabled ? ' sds-metadata-choice-disabled' : '')}>
+        <input type="checkbox" aria-label={accessibleLabel} data-metadata-choice={key}
+          checked={!disabled && options[key]} disabled={disabled || importing}
+          onChange={event => setOpt(key, event.target.checked)} className="accent-sky-500" />
         {label}
       </label>
     );
+    const promptImportNotice = !splitPrompt ? '구획 정보가 없어 통합 프롬프트를 상위 프롬프트에 적용합니다.'
+      : isGlobalTarget ? '글로벌 그림체에는 프롬프트와 파라미터를 저장합니다. 씬 조합은 저장하지 않습니다.'
+      : normalScene ? '중간을 선택하면 프로젝트 추가 프롬프트를 적용하고 씬 조합을 생성 당시 한 조합으로 교체합니다.'
+      : '씬이 없어 선택한 중간 프롬프트는 하위 프롬프트 앞에 포함합니다.';
 
     const controls = job && <div className="w-full" data-metadata-options="">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2">
@@ -517,34 +522,6 @@ export const ExternalImageView = observer(
           <optgroup label="글로벌 프리셋"><option value="new-global">새 글로벌 그림체</option></optgroup>
         </select>
       </div>
-      <fieldset>
-        <legend className="text-xs font-medium text-muted mb-1">불러올 항목</legend>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-x-2 gap-y-0.5">
-          {choice('prompt', splitPrompt ? '상위 프롬프트' : '통합 프롬프트')}
-          {choice('sceneMiddle', '중간 프롬프트', !splitPrompt)}
-          {choice('promptBack', '하위 프롬프트', !splitPrompt)}
-          {choice('uc', '네거티브 프롬프트')}
-          {choice('characters', '캐릭터 프롬프트', !hasCharacters)}
-          {choice('settings', '파라미터')}
-          {choice('seed', '시드', job.seed == null || isGlobalTarget)}
-          {choice('resolution', '해상도', !hasResolution || !scene || isGlobalTarget)}
-          {choice('vibes', '바이브 트랜스퍼', !hasVibes || isGlobalTarget)}
-          {choice('references', '캐릭터 레퍼런스', !hasCharRefs || isGlobalTarget)}
-          {choice('modelSettings', '모델·공통 설정', isGlobalTarget || !(importedModel || job.sdstudioMetadata?.generationSettings))}
-        </div>
-        {target === 'current' && ((hasCharacters && options.characters) || (hasVibes && options.vibes)) && (
-          <div className="flex flex-wrap gap-x-3 mt-1">
-            {hasCharacters && options.characters && choice('charactersAppend', '캐릭터 프롬프트 추가 모드')}
-            {hasVibes && options.vibes && choice('vibesAppend', '바이브 추가 모드')}
-          </div>
-        )}
-      </fieldset>
-      <p className="text-xs text-muted mt-2 mb-0">
-        {!splitPrompt ? '구획 정보가 없어 통합 프롬프트를 상위 프롬프트에 적용합니다.'
-          : isGlobalTarget ? '글로벌 그림체에는 프롬프트와 파라미터를 저장합니다. 씬 조합은 저장하지 않습니다.'
-          : normalScene ? '중간을 선택하면 프로젝트 추가 프롬프트를 적용하고 씬 조합을 생성 당시 한 조합으로 교체합니다.'
-          : '씬이 없어 선택한 중간 프롬프트는 하위 프롬프트 앞에 포함합니다.'}
-      </p>
     </div>;
 
     return <>
@@ -584,29 +561,34 @@ export const ExternalImageView = observer(
             {metadataState === 'empty' && <div role="status" className="text-muted text-sm py-8 text-center">이 이미지에는 불러올 생성 정보가 없습니다.</div>}
             {metadataState === 'error' && <div role="alert" className="text-muted text-sm py-8 text-center">이미지의 생성 정보를 읽지 못했습니다. 이미지를 다시 열어 주세요.</div>}
             {job && <>
-              <MetadataSection label="프롬프트">
+              <MetadataSection label="프롬프트" selected={splitPrompt || options.prompt}
+                control={splitPrompt ? undefined : choice('prompt', '통합 프롬프트')}>
                 {splitPrompt && exactSource ? (
                   <div className="flex flex-col gap-3">
                     {([
-                      ['상위 프롬프트', exactSource.frontPrompt, options.prompt],
-                      ['중간 프롬프트', joinPromptSections(exactSource.extraPrompt, exactSource.middlePrompt), options.sceneMiddle],
-                      ['하위 프롬프트', exactSource.backPrompt, options.promptBack],
-                      ...(exactSource.characterPrompt !== undefined ? [['캐릭터 관련 태그', exactSource.characterPrompt, options.prompt]] : []),
-                      ...(exactSource.backgroundPrompt !== undefined ? [['배경 관련 태그', exactSource.backgroundPrompt, options.promptBack]] : []),
-                    ] as [string, string, boolean][]).map(([label, text, selected]) => (
+                      ['상위 프롬프트', exactSource.frontPrompt, options.prompt, 'prompt'],
+                      ['중간 프롬프트', joinPromptSections(exactSource.extraPrompt, exactSource.middlePrompt), options.sceneMiddle, 'sceneMiddle'],
+                      ['하위 프롬프트', exactSource.backPrompt, options.promptBack, 'promptBack'],
+                      ...(exactSource.characterPrompt !== undefined ? [['캐릭터 관련 태그', exactSource.characterPrompt, options.prompt, undefined]] : []),
+                      ...(exactSource.backgroundPrompt !== undefined ? [['배경 관련 태그', exactSource.backgroundPrompt, options.promptBack, undefined]] : []),
+                    ] as [string, string, boolean, keyof ImportOptions | undefined][]).map(([label, text, selected, key]) => (
                       <div key={label}>
-                        <div className="flex items-center gap-2 text-xs text-muted mb-1">{label}{!selected && <span>적용 안 함</span>}</div>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted mb-1">{key ? choice(key, label) : label}{!selected && <span>적용 안 함</span>}</div>
                         {text?.trim() ? <PromptHighlighter text={text} expandable className="w-full max-h-[min(40vh,28rem)] overflow-auto text-sm p-2 rounded" />
                           : <div className="text-xs text-muted px-2">비어 있음</div>}
                       </div>
                     ))}
                   </div>
                 ) : <PromptHighlighter text={job.prompt} expandable className="w-full max-h-[min(40vh,28rem)] overflow-auto text-sm p-2 rounded" />}
+                <p className="text-xs text-muted mt-3 mb-0">{promptImportNotice}</p>
               </MetadataSection>
-              <MetadataSection label="네거티브 프롬프트" selected={options.uc}>
+              <MetadataSection label="네거티브 프롬프트" selected={options.uc} control={choice('uc', '네거티브 프롬프트')}>
                 <PromptHighlighter text={job.uc} expandable className="w-full max-h-28 overflow-auto text-sm p-2 rounded" />
               </MetadataSection>
-              {hasCharacters && <MetadataSection label="캐릭터 프롬프트" selected={options.characters}>
+              {hasCharacters && <MetadataSection label="캐릭터 프롬프트" selected={options.characters} control={choice('characters', '캐릭터 프롬프트')}>
+                {target === 'current' && options.characters && <div className="mb-2 text-xs text-muted">
+                  {choice('charactersAppend', '기존 항목에 추가', false, '캐릭터 프롬프트 추가 모드')}
+                </div>}
                 {job.characterPrompts.map(cp => <div key={cp.id} className="mb-2 p-2.5 bg-[var(--c-surface)] rounded-lg text-sm">
                   <div className="text-muted text-xs mb-1">Pos: ({cp.position?.x?.toFixed(2) ?? '-'}, {cp.position?.y?.toFixed(2) ?? '-'})</div>
                   {cp.prompt?.trim() && <PromptHighlighter text={cp.prompt} expandable className="w-full max-h-[min(30vh,20rem)] overflow-auto text-sm p-2 rounded" />}
@@ -616,7 +598,11 @@ export const ExternalImageView = observer(
                   </>}
                 </div>)}
               </MetadataSection>}
-              {hasVibes && <MetadataSection label={`바이브 트랜스퍼 (${job.vibes.length}개)`} selected={options.vibes && !isGlobalTarget}>
+              {hasVibes && <MetadataSection label="바이브 트랜스퍼" selected={options.vibes && !isGlobalTarget}
+                control={choice('vibes', `바이브 트랜스퍼 ${job.vibes.length}개`, isGlobalTarget, '바이브 트랜스퍼')}>
+                {target === 'current' && options.vibes && <div className="mb-2 text-xs text-muted">
+                  {choice('vibesAppend', '기존 항목에 추가', false, '바이브 추가 모드')}
+                </div>}
                 {hasVibeImages ? <div className="flex gap-2 flex-wrap">{job.vibeImageData!.map((img, i) => (
                   <div key={i} className="text-center">
                     <img alt={`바이브 ${i + 1}`} src={`data:image/png;base64,${img}`} className="w-16 h-16 object-cover rounded-md border line-color" />
@@ -627,7 +613,8 @@ export const ExternalImageView = observer(
                   {job.vibes.map((v, i) => <div key={i} className="text-xs py-1">강도 (RS): {v.strength?.toFixed(2)} · 정보 (IS): {v.info?.toFixed(2)}</div>)}
                 </div>}
               </MetadataSection>}
-              {hasCharRefs && <MetadataSection label={`캐릭터 레퍼런스 (${job.characterReferences.length}개)`} selected={options.references && !isGlobalTarget}>
+              {hasCharRefs && <MetadataSection label="캐릭터 레퍼런스" selected={options.references && !isGlobalTarget}
+                control={choice('references', `캐릭터 레퍼런스 ${job.characterReferences.length}개`, isGlobalTarget, '캐릭터 레퍼런스')}>
                 {hasRefImages ? <div className="flex gap-2 flex-wrap">{job.referenceImageData!.map((img, i) => (
                   <div key={i} className="text-center">
                     <img alt={`캐릭터 레퍼런스 ${i + 1}`} src={`data:image/png;base64,${img}`} className="w-16 h-16 object-cover rounded-md border line-color" />
@@ -639,19 +626,36 @@ export const ExternalImageView = observer(
           </div>
           {job && <aside className="sds-metadata-generation" aria-label="생성 정보" data-metadata-generation="">
             <MetadataSection label="생성 정보">
-              {!options.settings && <p className="text-xs text-muted mb-3">파라미터 적용 안 함</p>}
-              <dl className="sds-metadata-generation-list" data-metadata-parameters="">
-                {generationRows.map(row => <div key={row.label} data-metadata-resolution={row.label === '해상도' ? '' : undefined}>
-                  <dt>{row.label}{row.applied === false && <span className="ml-2 text-xs font-normal">적용 안 함</span>}</dt>
-                  <dd>{row.value}</dd>
-                </div>)}
-              </dl>
-              {skipFixedSampling && <p className="text-xs text-muted mt-3 mb-0" data-v5m-import-note="">V5M 이미지의 스텝·샘플러·CFG 리스케일은 고정값이어서 적용하지 않습니다.</p>}
-              {(job.sdstudioMetadata?.generationSettings || importedModel) && <p className="text-xs text-muted mt-3 mb-0">
-                {job.sdstudioMetadata?.generationSettings
-                  ? '모델·공통 설정을 선택하면 사전설정의 모델과 공통 품질, UC 프리셋, 투명 배경 설정도 적용합니다.'
-                  : '모델·공통 설정을 선택하면 이미지의 모델을 사전설정에 저장합니다.'}
-              </p>}
+              <fieldset className="sds-metadata-generation-group">
+                <legend>{choice('modelSettings', '모델·공통 설정', isGlobalTarget || !(importedModel || job.sdstudioMetadata?.generationSettings))}</legend>
+                <dl className="sds-metadata-generation-list">
+                  {modelRows.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
+                </dl>
+                {(job.sdstudioMetadata?.generationSettings || importedModel) && <p className="text-xs text-muted mt-3 mb-0">
+                  {job.sdstudioMetadata?.generationSettings
+                    ? '사전설정의 모델과 공통 품질, UC 프리셋, 투명 배경 설정을 함께 적용합니다.'
+                    : '이미지의 모델을 사전설정에 저장합니다.'}
+                </p>}
+              </fieldset>
+              <div data-metadata-parameters="">
+                <fieldset className="sds-metadata-generation-group">
+                  <legend>{choice('settings', '파라미터')}</legend>
+                  <dl className="sds-metadata-generation-list">
+                    {parameterRows.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}
+                  </dl>
+                  {skipFixedSampling && <p className="text-xs text-muted mt-3 mb-0" data-v5m-import-note="">V5M 이미지의 스텝·샘플러·CFG 리스케일은 고정값이어서 적용하지 않습니다.</p>}
+                </fieldset>
+                <dl className="sds-metadata-generation-list">
+                  <div>
+                    <dt>{choice('seed', '시드', job.seed == null || isGlobalTarget)}</dt>
+                    <dd>{job.seed ?? '없음'}</dd>
+                  </div>
+                  <div data-metadata-resolution="">
+                    <dt>{choice('resolution', '해상도', !hasResolution || !scene || isGlobalTarget)}</dt>
+                    <dd>{hasResolution ? job.resolution!.width + ' × ' + job.resolution!.height : '알 수 없음'}</dd>
+                  </div>
+                </dl>
+              </div>
             </MetadataSection>
           </aside>}
           </div>
@@ -666,9 +670,9 @@ export const ExternalImageView = observer(
   },
 );
 
-function MetadataSection({ label, selected = true, children }: { label: string; selected?: boolean; children: React.ReactNode }) {
-  return <section className="mb-3 rounded-lg border line-color p-3">
-    <div className="flex items-center gap-2 mb-2 text-sm font-semibold text-default">{label}{!selected && <span className="text-xs font-normal text-muted">적용 안 함</span>}</div>
+function MetadataSection({ label, selected = true, control, children }: { label: string; selected?: boolean; control?: React.ReactNode; children: React.ReactNode }) {
+  return <section className="mb-3 rounded-lg border line-color p-3" data-metadata-section={label}>
+    <div className="flex flex-wrap items-center gap-2 mb-2 text-sm font-semibold text-default">{control ?? label}{!selected && <span className="text-xs font-normal text-muted">적용 안 함</span>}</div>
     {children}
   </section>;
 }

@@ -55,13 +55,13 @@ async function open() {
   return clipped;
 }
 function selectOnly(name: string) {
-  document.querySelectorAll<HTMLInputElement>('[data-metadata-options] input[type=checkbox]').forEach(input => {
-    const desired = input.closest('label')!.textContent!.trim() === name;
+  document.querySelectorAll<HTMLInputElement>('[data-metadata-preview] input[data-metadata-choice]').forEach(input => {
+    const desired = input.getAttribute('aria-label') === name;
     if (!input.disabled && input.checked !== desired) fireEvent.click(input);
   });
 }
 
-test('portals above the clipped main region with the shared full-screen blurred backdrop and top-only checkboxes', async () => {
+test('portals above the clipped main region and places import checkboxes beside their data', async () => {
   const clipped = await open();
   expect(clipped.querySelector('[data-metadata-import]')).toBeNull();
   expect(theme.querySelector('[data-metadata-import]')).toBeTruthy();
@@ -69,9 +69,18 @@ test('portals above the clipped main region with the shared full-screen blurred 
   expect((frame as HTMLElement).style.height).toBe('92vh');
   expect((frame.parentElement as HTMLElement).style.backdropFilter).toBe('blur(8px)');
   expect(frame.parentElement!.className).toContain('fixed inset-0');
-  expect(document.querySelectorAll('[data-metadata-options] input[type=checkbox]').length).toBe(11);
+  expect(document.querySelectorAll('[data-metadata-options] input[type=checkbox]')).toHaveLength(0);
   expect(screen.queryByLabelText('추가(프로젝트) 프롬프트')).toBeNull();
-  expect(document.querySelector('[data-metadata-preview] input[type=checkbox]')).toBeNull();
+  const promptSection = document.querySelector<HTMLElement>('[data-metadata-section="프롬프트"]')!;
+  for (const name of ['상위 프롬프트', '중간 프롬프트', '하위 프롬프트']) {
+    expect(within(promptSection).getByRole('checkbox', { name })).toBeDefined();
+  }
+  expect(within(document.querySelector<HTMLElement>('[data-metadata-section="네거티브 프롬프트"]')!)
+    .getByRole('checkbox', { name: '네거티브 프롬프트' })).toBeDefined();
+  const info = screen.getByRole('complementary', { name: '생성 정보' });
+  for (const name of ['모델·공통 설정', '파라미터', '시드', '해상도']) {
+    expect(within(info).getByRole('checkbox', { name })).toBeDefined();
+  }
   fireEvent.click(screen.getByLabelText('닫기'));
   await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
 });
@@ -99,11 +108,41 @@ test('allows copying the metadata body and groups seed and resolution with param
   expect(document.querySelectorAll('[data-metadata-resolution]')).toHaveLength(1);
 });
 
+test('attachment checkboxes stay with their previews and reflect the global target restrictions', async () => {
+  extract.mockResolvedValue({ prompt: 'robot', uc: '', characterPrompts: [{ id: 'robot', prompt: 'red robot' }],
+    vibes: [{ strength: 0.6, info: 1 }], characterReferences: [{ strength: 0.7 }] });
+  await open();
+  for (const name of ['캐릭터 프롬프트', '바이브 트랜스퍼', '캐릭터 레퍼런스']) {
+    const section = document.querySelector<HTMLElement>(`[data-metadata-section="${name}"]`)!;
+    expect(within(section).getByRole('checkbox', { name })).toBeDefined();
+  }
+  expect(screen.getByRole('checkbox', { name: '캐릭터 프롬프트 추가 모드' }).closest('[data-metadata-section]')?.getAttribute('data-metadata-section')).toBe('캐릭터 프롬프트');
+  expect(screen.getByRole('checkbox', { name: '바이브 추가 모드' }).closest('[data-metadata-section]')?.getAttribute('data-metadata-section')).toBe('바이브 트랜스퍼');
+  fireEvent.change(screen.getByLabelText('적용할 프리셋'), { target: { value: 'new-global' } });
+  expect((screen.getByRole('checkbox', { name: '바이브 트랜스퍼' }) as HTMLInputElement).disabled).toBe(true);
+  expect((screen.getByRole('checkbox', { name: '캐릭터 레퍼런스' }) as HTMLInputElement).disabled).toBe(true);
+});
+
+test.each(['시드', '해상도'])('the local %s checkbox applies only that field', async name => {
+  const shared = { seed: 987 };
+  session.presetShareds.set('SDImageGen', shared);
+  Object.assign(scene, { resolution: 'custom', resolutionWidth: 1024, resolutionHeight: 1024 });
+  await open();
+  selectOnly(name);
+  fireEvent.click(screen.getByRole('button', { name: '적용' }));
+  await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+  expect(shared.seed).toBe(name === '시드' ? 123 : 987);
+  expect(scene.resolutionWidth).toBe(name === '해상도' ? 832 : 1024);
+  expect(scene.resolutionHeight).toBe(name === '해상도' ? 1216 : 1024);
+  expect(preset.frontPrompt).toBe('old front');
+  expect(preset.uc).toBe('old uc');
+});
+
 test('external merged prompts do not pretend to have separate source sections', async () => {
   extract.mockResolvedValue({ prompt: 'merged prompt', uc: '', characterPrompts: [], vibes: [], characterReferences: [] });
   await open();
-  expect((screen.getByLabelText('중간 프롬프트') as HTMLInputElement).disabled).toBe(true);
-  expect((screen.getByLabelText('하위 프롬프트') as HTMLInputElement).disabled).toBe(true);
+  expect(screen.queryByRole('checkbox', { name: '중간 프롬프트' })).toBeNull();
+  expect(screen.queryByRole('checkbox', { name: '하위 프롬프트' })).toBeNull();
   selectOnly('통합 프롬프트');fireEvent.click(screen.getByRole('button', { name: '적용' }));
   await waitFor(() => expect(close).toHaveBeenCalled());
   expect(preset.frontPrompt).toBe('merged prompt');expect(preset.backPrompt).toBe('old back');
