@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 // 사전 세팅 패널 라벨(2026-11-10 아이콘 직관화 묶음 2, SPEC_GUIDE §6 「사전 세팅 패널 라벨」).
-// ① 라벨 단일 출처(길이 상한) ② 칸 나눔 줄 판정·측정 ③ 렌더(글자 단계 / 아이콘만 단계) ④ 프리셋 해제 버튼 라벨.
+// ① 라벨 단일 출처(길이 상한) ② 칸 나눔 줄 판정·측정 ③ 렌더(글자 단계 / 아이콘만 단계) ④ 프리셋 해제 아이콘.
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
 import * as fs from 'fs';
@@ -41,7 +41,6 @@ describe('라벨 단일 출처(presetPanelLabels)', () => {
       bulkDelete: '일괄 삭제',
       newStyle: '새 그림체',
       importFiles: '파일',
-      releasePreset: '해제',
     });
     for (const v of Object.values(PRESET_ACTION_LABELS)) {
       expect(chars(v)).toBeGreaterThanOrEqual(1);
@@ -158,64 +157,13 @@ describe('렌더: 글자 단계 / 아이콘만 단계', () => {
 });
 
 describe('프리셋 해제 버튼', () => {
-  const setup = (rowWidth: number) => {
-    // 머리줄: 왼쪽(최소 80px 로 셈) + 오른쪽 버튼 무리. 폭은 getBoundingClientRect 원형에서 흉내낸다.
-    const proto = HTMLElement.prototype as any;
-    const orig = proto.getBoundingClientRect;
-    proto.getBoundingClientRect = function getRect(this: HTMLElement) {
-      if (this.hasAttribute('data-pb-label')) return { width: 26, height: 14 };
-      if (this.getAttribute('data-test') === 'left') return { width: 200, height: 20 };
-      if (this.getAttribute('data-test') === 'right') return { width: 90, height: 28 };
-      return { width: 0, height: 0 };
-    };
-    // 행 폭 — 바깥 div 의 ref 는 안쪽 버튼의 첫 측정(layout effect)보다 늦게 붙으므로 원형 getter 로 준다.
-    const origCW = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-      configurable: true,
-      get(this: HTMLElement) {
-        return this.hasAttribute('data-release-row') ? rowWidth : 0;
-      },
-    });
-    const utils = render(
-      <div
-        data-release-row=""
-        style={{ display: 'flex' }}
-      >
-        <div data-test="left" data-pb-flex="" style={{ minWidth: '80px' }}>
-          프리셋: 긴 이름
-        </div>
-        <div data-test="right">
-          <PresetReleaseButton presetName="소녀" />
-        </div>
-      </div>,
-    );
-    return {
-      ...utils,
-      restore: () => {
-        proto.getBoundingClientRect = orig;
-        if (origCW) Object.defineProperty(HTMLElement.prototype, 'clientWidth', origCW);
-      },
-    };
-  };
-
-  test('넓으면 「해제」 글자, 좁으면 아이콘만 — 툴팁 전체 설명은 이름으로 유지', () => {
-    // 아이콘만 필요 폭 80 + 90 = 170, 글자 몫 26 + 10 = 36 → 글자 206(올라갈 때 +12)
-    const wide = setup(400);
-    const label = screen.getByText('해제');
-    expect(label.className).not.toMatch(/invisible/);
-    const btn = screen.getByRole('button', {
-      name: /소녀 프리셋 해제 — 연결된 바이브\/레퍼런스 함께 제거/,
-    });
-    expect(btn.className).toMatch(/inline-flex/);
+  test('빨간 X 아이콘만 표시하고 연결 항목 제거 동작을 실행한다', () => {
+    render(<PresetReleaseButton presetName="소녀" />);
+    const btn = screen.getByRole('button', { name: '소녀 프리셋 해제' });
+    expect(btn.className).toMatch(/icon-button/);
+    expect(btn.className).toMatch(/back-red/);
+    expect(screen.queryByText('해제')).toBeNull();
     act(() => btn.click());
     expect(appState.removeAppliedCharacterPreset).toHaveBeenCalledWith('소녀');
-    wide.restore();
-    wide.unmount();
-
-    const narrow = setup(190);
-    expect(screen.getByText('해제').className).toMatch(/invisible/);
-    expect(screen.getByRole('button').className).not.toMatch(/inline-flex/);
-    narrow.restore();
-    narrow.unmount();
   });
 });

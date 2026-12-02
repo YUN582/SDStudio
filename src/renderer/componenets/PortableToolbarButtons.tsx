@@ -326,7 +326,7 @@ export function portableToolbarButtons(
     // 여백만 적응(프로젝트 바는 ml-1 하드마진, 씬 툴바 행은 gap-1 이라 불필요).
     // iconOnly(사이드 바)는 텍스트를 빼고 툴팁으로 대체(색·아이콘은 원본 유지).
     'piece-editor': ctx.iconOnly ? (
-      <Tooltip content="프롬프트조각">
+      <Tooltip content="프롬프트 조각">
         <button
           className={
             // project(무배경 행 — 사전세팅선택·사전세팅 위·사이드바) 적응: 배경형 녹색
@@ -350,14 +350,14 @@ export function portableToolbarButtons(
         }
         data-companion-label={ctx.companionLabel ? '' : undefined}
         // 사전세팅선택 행(companionLabel)은 짧은 「조각」만 보이므로 전체 이름을 툴팁·접근성 이름으로
-        title={ctx.companionLabel ? toolbarLabelOf('piece-editor') ?? '프롬프트조각' : undefined}
-        aria-label={ctx.companionLabel ? toolbarLabelOf('piece-editor') ?? '프롬프트조각' : undefined}
+        title={ctx.companionLabel ? toolbarLabelOf('piece-editor') ?? '프롬프트 조각' : undefined}
+        aria-label={ctx.companionLabel ? toolbarLabelOf('piece-editor') ?? '프롬프트 조각' : undefined}
         onClick={() => appState.openPieceEditor()}
       >
         <ActionIcon id="piece-editor" size={18} />
         {variant === 'project'
           ? lab('piece-editor')?.node
-          : <span className="hidden md:inline">{toolbarLabelOf('piece-editor') ?? '프롬프트조각'}</span>}
+          : <span className="hidden md:inline">{toolbarLabelOf('piece-editor') ?? '프롬프트 조각'}</span>}
       </button>
     ),
   };

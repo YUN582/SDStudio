@@ -23,8 +23,7 @@ import {
   FaToggleOn,
   FaToggleOff,
   FaChevronRight,
-  FaArrowUp,
-  FaArrowDown,
+  FaGripVertical,
   FaLock,
   FaCheck,
   FaChevronDown,
@@ -33,6 +32,7 @@ import { FloatView } from './FloatView';
 import { CharacterPositionOverlay, PositionMarker } from './CharacterPositionOverlay';
 import { PositionBackground, resolvePositionBackground } from '../models/characterPositionBackground';
 import { useDrag, useDrop } from 'react-dnd';
+import type { ConnectDragSource } from 'react-dnd';
 import { v4 } from 'uuid';
 import { BigPromptEditor, SlotPiece } from './SceneEditor';
 import { useContextMenu } from 'react-contexify';
@@ -2264,6 +2264,49 @@ const WFRPush = observer(({ element }: WFElementProps) => {
   }
 });
 
+type CharacterPromptDragItem = { index: number };
+
+const DraggableCharacterPromptCard = ({
+  dndType,
+  index,
+  className,
+  onMove,
+  children,
+}: {
+  dndType: string;
+  index: number;
+  className: string;
+  onMove: (from: number, to: number) => void;
+  children: (drag: ConnectDragSource) => React.ReactNode;
+}) => {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [{ isDragging }, drag] = useDrag(() => ({
+    type: dndType,
+    item: { index } satisfies CharacterPromptDragItem,
+    collect: (monitor) => ({ isDragging: monitor.isDragging() }),
+  }), [dndType, index]);
+  const [{ isOver }, drop] = useDrop(() => ({
+    accept: dndType,
+    drop: (item: CharacterPromptDragItem) => {
+      if (item.index === index) return;
+      onMove(item.index, index);
+      item.index = index;
+    },
+    collect: (monitor) => ({ isOver: monitor.isOver() }),
+  }), [dndType, index, onMove]);
+  drop(cardRef);
+
+  return (
+    <div
+      ref={cardRef}
+      data-character-prompt-card=""
+      className={`${className}${isDragging ? ' opacity-30' : ''}${isOver ? ' card-drop-target' : ''}`}
+    >
+      {children(drag)}
+    </div>
+  );
+};
+
 const CharacterPromptEditor = observer(
   ({ input }: { input: WFIInlineInput }) => {
     const {
@@ -2284,6 +2327,7 @@ const CharacterPromptEditor = observer(
       if (input.fieldType === 'shared') return shared[input.field] || [];
       return meta![input.field] || [];
     };
+    const sharedCPs: CharacterPrompt[] = shared?.characterPrompts || [];
 
     // 되돌리기(U3b): 그림체·공용 설정의 캐릭터 프롬프트 배열 교체를 setWorkflowField 로 — 추가·삭제·켜기는 매번 1항목,
     // 글자는 편집 세션, 위치는 누름~뗌(아래 overlay). 등록된 변형 씬 프리셋(InPaintEditor)도 같은 기록(U5), 초안은 대입만.
@@ -2318,8 +2362,27 @@ const CharacterPromptEditor = observer(
     };
 
     const removeCharacter = (id: string) => {
-      const characters = getField().filter((c: CharacterPrompt) => c.id !== id);
-      setField(characters, UNDO_TEXT.characterPromptRemove(owner));
+      const fieldCharacters: CharacterPrompt[] = getField();
+      if (fieldCharacters.some((character) => character.id === id)) {
+        setField(
+          fieldCharacters.filter((character) => character.id !== id),
+          UNDO_TEXT.characterPromptRemove(owner),
+        );
+        return;
+      }
+      if (
+        input.fieldType === 'preset' &&
+        sharedCPs.some((character) => character.id === id)
+      ) {
+        setWorkflowField(
+          appState.curSession,
+          holders,
+          'shared',
+          'characterPrompts',
+          sharedCPs.filter((character) => character.id !== id),
+          { label: UNDO_TEXT.characterPromptRemove(owner) },
+        );
+      }
     };
 
     // 글자(prompt·uc)는 편집 세션 1항목, 위치는 누름~뗌 1항목(열린 슬라이드가 있으면 대입만)
@@ -2329,24 +2392,51 @@ const CharacterPromptEditor = observer(
       label: string = UNDO_TEXT.characterPromptText(owner),
       mode: WorkflowFieldMode = 'edit',
     ) => {
-      const characters = getField().map((c: CharacterPrompt) =>
-        c.id === id ? { ...c, ...updates } : c,
-      );
-      setField(characters, label, mode);
+      const fieldCharacters: CharacterPrompt[] = getField();
+      if (fieldCharacters.some((character) => character.id === id)) {
+        setField(
+          fieldCharacters.map((character) =>
+            character.id === id ? { ...character, ...updates } : character,
+          ),
+          label,
+          mode,
+        );
+        return;
+      }
+      if (
+        input.fieldType === 'preset' &&
+        sharedCPs.some((character) => character.id === id)
+      ) {
+        setWorkflowField(
+          appState.curSession,
+          holders,
+          'shared',
+          'characterPrompts',
+          sharedCPs.map((character) =>
+            character.id === id ? { ...character, ...updates } : character,
+          ),
+          { label, mode },
+        );
+      }
     };
 
     const toggleCharacter = (id: string) => {
-      const characters = getField().map((c: CharacterPrompt) =>
-        c.id === id ? { ...c, enabled: c.enabled === false ? true : false } : c,
+      const character = [...getField(), ...sharedCPs].find(
+        (item: CharacterPrompt) => item.id === id,
       );
-      setField(characters, UNDO_TEXT.characterPromptToggle(owner));
+      if (!character) return;
+      updateCharacter(
+        id,
+        { enabled: character.enabled === false ? true : false },
+        UNDO_TEXT.characterPromptToggle(owner),
+        'discrete',
+      );
     };
 
     if (editCharacters !== input.field) {
       return null;
     }
 
-    const sharedCPs = shared?.characterPrompts || [];
     // 캐릭터 위치 지정 오버레이(2026-09-26): 인라인 좌표평면 대신 전체 화면 모달(ModalOverlay fullscreen — PC 프리셋 도크는 FloatViewProvider 밖). 배경은 열 때 한 번 정한다.
     const [posOverlay, setPosOverlay] = useState<{ selectedId?: string; bg: PositionBackground } | null>(null);
     const openPositionOverlay = (selectedId?: string) =>
@@ -2442,6 +2532,7 @@ const CharacterPromptEditor = observer(
     };
 
     const charColors = ['#38bdf8', '#f472b6', '#a78bfa', '#fb923c', '#4ade80', '#facc15', '#f87171', '#94a3b8'];
+    const characterPromptDndType = `character-prompt-card:${input.fieldType}:${input.field}`;
 
     return (
       <div className="w-full h-full overflow-hidden flex flex-col">
@@ -2500,10 +2591,17 @@ const CharacterPromptEditor = observer(
             {allChars.map((character: CharacterPrompt, i: number) => {
               const locked =
                 input.fieldType === 'preset' &&
-                sharedCPs.some((cp: CharacterPrompt) => cp.id === character.id);
+                !!character.fromPreset &&
+                sharedCPs.some(
+                  (cp: CharacterPrompt) =>
+                    cp.id === character.id && !!cp.fromPreset,
+                );
               return (
-              <div
+              <DraggableCharacterPromptCard
                 key={character.id}
+                dndType={characterPromptDndType}
+                index={i}
+                onMove={moveCharacter}
                 className={`border rounded-md r-card mt-3 p-3 ${
                   locked
                     ? 'border-green-300 dark:border-green-600 bg-green-50 dark:bg-green-900/20'
@@ -2512,37 +2610,42 @@ const CharacterPromptEditor = observer(
                       : 'border-sky-500 bg-[var(--c-surface-2)]'
                 }`}
               >
-                <div data-release-row="" className="flex justify-between items-center mb-2">
-                  {/* 2026-09-26 사용자 지적: 미동작 끌기 손잡이와 자리만 차지하던 「캐릭터 프롬프트」 글자 제거(순서는 ↑↓) */}
-                  {/* 묶음 2(2026-11-10): 왼쪽은 줄 수 있게(min-w-0·이름 말줄임) — 오른쪽 해제 글자 판정은 최소 5rem 으로 센다(data-pb-flex). */}
-                  <div data-pb-flex="" className="flex items-center gap-2 gray-label min-w-[5rem]">
+                {(drag) => (
+                <>
+                <div className="flex justify-between items-center mb-2">
+                  <div className="flex items-center gap-2 gray-label min-w-[5rem]">
                     <div className="flex-none w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-white" style={{ backgroundColor: charColors[i % charColors.length] }}>{i + 1}</div>
                     {locked ? (
                       <span className="flex min-w-0 items-center gap-1 text-green-700 dark:text-green-400">
-                        <FaLock size={11} className="flex-none" />
+                        <Tooltip content={`${character.fromPreset} 글로벌 연동 해제 — 현재 프롬프트·바이브·레퍼런스 유지`}>
+                          <button
+                            type="button"
+                            className="icon-button back-green flex-none w-7 h-7"
+                            aria-label={`${character.fromPreset} 글로벌 연동 해제`}
+                            onClick={() =>
+                              appState.detachAppliedCharacterPreset(
+                                character.fromPreset!,
+                              )
+                            }
+                          >
+                            <FaLock size={11} />
+                          </button>
+                        </Tooltip>
                         <span className="min-w-0 truncate">프리셋: {character.fromPreset}</span>
                       </span>
                     ) : null}
                   </div>
                   <div className="flex items-center gap-1">
-                    <Tooltip content="위로">
+                    <Tooltip content="드래그하여 순서 변경">
                       <button
                         type="button"
-                        className="icon-button back-gray w-7 h-7"
-                        disabled={i === 0}
-                        onClick={() => moveCharacter(i, i - 1)}
+                        ref={(node) => {
+                          drag(node);
+                        }}
+                        className="icon-button back-gray w-7 h-7 cursor-grab active:cursor-grabbing touch-none"
+                        aria-label={`${i + 1}번 캐릭터 순서 이동`}
                       >
-                        <FaArrowUp size={14} />
-                      </button>
-                    </Tooltip>
-                    <Tooltip content="아래로">
-                      <button
-                        type="button"
-                        className="icon-button back-gray w-7 h-7"
-                        disabled={i === allChars.length - 1}
-                        onClick={() => moveCharacter(i, i + 1)}
-                      >
-                        <FaArrowDown size={14} />
+                        <FaGripVertical size={13} />
                       </button>
                     </Tooltip>
                     {locked ? (
@@ -2638,7 +2741,9 @@ const CharacterPromptEditor = observer(
                 )}
                   </>
                 )}
-              </div>
+                </>
+                )}
+              </DraggableCharacterPromptCard>
             )})}
           </div>
         </div>
@@ -2682,11 +2787,16 @@ export const CharacterButton = observer(({ input }: { input: WFIInlineInput }) =
   };
 
   const field = getField();
-  const enabledCount = field.filter((c: CharacterPrompt) => c.enabled !== false).length;
-  const totalCount = field.length;
   const sharedCPs = shared?.characterPrompts || [];
-  const hasPresetApplied = input.fieldType === 'preset' && sharedCPs.length > 0;
-  const anyCharacters = field.length > 0 || hasPresetApplied;
+  const visibleCharacters =
+    input.fieldType === 'preset' ? [...field, ...sharedCPs] : field;
+  const enabledCount = visibleCharacters.filter(
+    (c: CharacterPrompt) => c.enabled !== false,
+  ).length;
+  const totalCount = visibleCharacters.length;
+  const hasPresetApplied =
+    input.fieldType === 'preset' && sharedCPs.some((c: CharacterPrompt) => !!c.fromPreset);
+  const anyCharacters = visibleCharacters.length > 0;
 
   // 동반 슬롯 (L3-2): 이 호스트 행(hostKey = wfiElementKey, 인라인은 id ?? field)에
   // 붙일 portable 버튼 목록. 빈 배열이면 슬롯 없음 = 현행 렌더 100% 동일(회귀 기준).

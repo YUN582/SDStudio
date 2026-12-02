@@ -99,6 +99,7 @@ import { Resolution, resolutionMap } from '../backends/imageGen';
 import { ProgressDialog } from '../componenets/ProgressWindow';
 import { migratePieceLibrary } from './legacy';
 import { appliedCharacterPresetNameOf, appliedCharacterPresetOf } from './appliedCharacterPreset';
+import { detachCharacterPresetLink } from './characterPresetLink';
 import {
   EMPTY_SCENE_SELECTION,
   SceneKind,
@@ -749,6 +750,18 @@ export class AppState {
     this.pushMessage(`"${name}" 프리셋이 해제되었습니다 (연결 항목 함께 제거)`);
   }
 
+  // 적용 프리셋과의 연결만 끊고 현재 프롬프트·바이브·레퍼런스는 일반 프로젝트 설정으로 남긴다.
+  @action
+  detachAppliedCharacterPreset(name: string) {
+    const detached = editCharacterPresets(
+      this.curSession,
+      UNDO_TEXT.appliedPresetDetach(name),
+      () => this.detachAppliedCharacterPresetCore(name),
+    );
+    if (!detached) return;
+    this.pushMessage(`"${name}" 프리셋 연결을 해제했습니다. 현재 설정은 유지됩니다.`);
+  }
+
   // 일괄 해제(W4 후속): 팝오버 체크 선택 해제용 — 토스트는 1회로 묶는다.
   @action
   removeAppliedCharacterPresets(names: string[]) {
@@ -782,6 +795,23 @@ export class AppState {
       );
     }
     // 마지막 적용 표시가 해제 대상이었다면 남은 프리셋 중 마지막으로 갱신
+    if (shared._appliedPresetName === name) {
+      const remaining = this.appliedCharacterPresetNames;
+      shared._appliedPresetName = remaining[remaining.length - 1] || '';
+    }
+    return true;
+  }
+
+  private detachAppliedCharacterPresetCore(name: string): boolean {
+    const session = this.curSession;
+    if (!session) return false;
+    const workflowType = session.selectedWorkflow?.workflowType;
+    if (!workflowType) return false;
+    const shared = session.presetShareds.get(workflowType);
+    if (!shared) return false;
+    const localPreset = session.getCharacterPreset(name);
+    if (!detachCharacterPresetLink(shared, name, localPreset)) return false;
+
     if (shared._appliedPresetName === name) {
       const remaining = this.appliedCharacterPresetNames;
       shared._appliedPresetName = remaining[remaining.length - 1] || '';

@@ -51,7 +51,7 @@ const PROJECT_LABELS: Record<string, string> = {
   'backup-export': '내보내기',
   'delete-session': '삭제',
   'project-trash': '휴지통',
-  'piece-editor': '프롬프트조각',
+  'piece-editor': '프롬프트 조각',
   'new-window': '새 창',
 };
 
@@ -246,9 +246,9 @@ describe('렌더: 프로젝트 바 버튼 라벨', () => {
     expect(scene.container.querySelector('[data-pb-label]')).toBeNull();
   });
 
-  test('프롬프트조각도 다른 프로젝트 버튼과 같은 높이·라벨 단계를 쓴다', () => {
+  test('프롬프트 조각도 다른 프로젝트 버튼과 같은 높이·라벨 단계를 쓴다', () => {
     renderIds(['piece-editor'], { mobileIcon: false, variant: 'project', labels: 'measure' });
-    const span = screen.getByText('프롬프트조각');
+    const span = screen.getByText('프롬프트 조각');
     expect(span.hasAttribute('data-pb-label')).toBe(true);
     expect(span.className).toContain('invisible');
     expect(span.closest('button')?.className).toContain('h-8');

@@ -129,7 +129,7 @@ export const projectToolbarRegistry: ToolbarButtonMeta[] = [
   { id: 'backup-export', name: '프로젝트 내보내기', label: '내보내기', tier: 'primary', portable: true },
   { id: 'delete-session', name: '프로젝트 삭제', label: '삭제', tier: 'primary', portable: true },
   { id: 'project-trash', name: '프로젝트 휴지통', label: '휴지통', tier: 'primary', portable: true },
-  { id: 'piece-editor', name: '프롬프트조각', label: '프롬프트조각', sceneLabel: '조각', tier: 'primary', portable: true },
+  { id: 'piece-editor', name: '프롬프트 조각', label: '프롬프트 조각', sceneLabel: '조각', tier: 'primary', portable: true },
   // 새 창(멀티 윈도우 W6) — 데스크톱 전용(모바일 미노출). portable 로 크로스 영역 이동 허용.
   { id: 'new-window', name: '새 창', label: '새 창', pcOnly: true, tier: 'primary', portable: true },
 ];

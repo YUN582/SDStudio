@@ -13,8 +13,6 @@ export const PRESET_ACTION_LABELS = {
   // 그림체 카드 줄 오른쪽 세로 버튼(ProfilePreSetSelect)
   newStyle: '새 그림체',
   importFiles: '파일',
-  // 캐릭터 프롬프트 카드의 프리셋 해제 ✕
-  releasePreset: '해제',
 } as const;
 
 export type PresetActionLabelKey = keyof typeof PRESET_ACTION_LABELS;

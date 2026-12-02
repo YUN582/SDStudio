@@ -181,8 +181,8 @@ describe('프롬프트조각 모양 — 자리가 되면 아이콘+이름, 좁�
     const btn = container.querySelector('button')!;
     // 글자는 짧은 「조각」, 전체 이름은 툴팁·접근성 이름으로(2026-11-22 사용자)
     expect(btn.textContent).toBe('조각');
-    expect(btn.getAttribute('title')).toBe('프롬프트조각');
-    expect(btn.getAttribute('aria-label')).toBe('프롬프트조각');
+    expect(btn.getAttribute('title')).toBe('프롬프트 조각');
+    expect(btn.getAttribute('aria-label')).toBe('프롬프트 조각');
     expect(btn.className).toContain('h-8');
     expect(btn.className).toContain('md:text-sm');
     expect(btn.className).toContain('back-green');

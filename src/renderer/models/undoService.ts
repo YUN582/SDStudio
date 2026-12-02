@@ -257,6 +257,7 @@ export const UNDO_TEXT = {
   referenceRemove: '캐릭터 레퍼런스 삭제',
   appliedPresetRemove: (names: readonly string[]) =>
     names.length === 1 ? `캐릭터 프리셋 해제: ${names[0]}` : `캐릭터 프리셋 해제 ${names.length}개`,
+  appliedPresetDetach: (name: string) => `캐릭터 프리셋 연결 해제: ${name}`,
   appliedPresetClear: '캐릭터 프리셋 전부 해제',
   characterPresetApply: (names: readonly string[]) =>
     names.length === 1 ? `캐릭터 프리셋 적용: ${names[0]}` : `캐릭터 프리셋 적용 ${names.length}개`,
