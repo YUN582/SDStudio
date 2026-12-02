@@ -1,4 +1,5 @@
-import { FaSearchPlus } from 'react-icons/fa';
+import type { ReactNode } from 'react';
+import { FaEraser, FaImages, FaMagic, FaPalette, FaPenNib, FaPencilAlt, FaRegSmile, FaSearchPlus, FaTextHeight } from 'react-icons/fa';
 import { workFlowService } from '../models';
 import { oneTimeFlows } from '../models/workflows/OneTimeFlows';
 import { ActionIcon } from './ActionIcon';
@@ -16,9 +17,10 @@ export interface VariantUpscaleOption {
 interface Props {
   isOpen: boolean;
   path: string;
+  imageCount?: number;
   busy: boolean;
   upscale?: VariantUpscaleOption;
-  onWork: (type: string) => void;
+  onWork?: (type: string) => void;
   onQuick: (flow: QuickVariantFlow) => void;
   onClose: () => void;
 }
@@ -26,6 +28,7 @@ interface Props {
 export function ImageVariantChoices({
   isOpen,
   path,
+  imageCount = 1,
   busy,
   upscale,
   onWork,
@@ -39,6 +42,16 @@ export function ImageVariantChoices({
     Augment: '감정·색칠 등 변형 설정',
   };
   const filename = path.split('/').pop() ?? '';
+  const quickLabels: Record<string, { label: string; icon: ReactNode }> = {
+    '배경제거': { label: '배경 제거', icon: <FaEraser /> },
+    '이미지 앤핸스': { label: '이미지 향상', icon: <FaMagic /> },
+    '이미지 투 이미지': { label: 'I2I', icon: <FaImages /> },
+    '컬러라이즈': { label: '채색', icon: <FaPalette /> },
+    '감정': { label: '감정 변경', icon: <FaRegSmile /> },
+    '글자제거': { label: '글자 제거', icon: <FaTextHeight /> },
+    '스케치화': { label: '스케치', icon: <FaPencilAlt /> },
+    '라인아트화': { label: '선화', icon: <FaPenNib /> },
+  };
 
   return (
     <ModalOverlay
@@ -63,10 +76,10 @@ export function ImageVariantChoices({
       >
         {filename && (
           <p className="text-sub sds-variant-source" title={path}>
-            {filename}
+            {imageCount > 1 ? `선택 이미지 ${imageCount}장` : filename}
           </p>
         )}
-        <div className="sds-variant-section">
+        {onWork && <div className="sds-variant-section">
           <h4>편집 작업</h4>
           <p className="text-sub">설정을 조절하며 작업합니다.</p>
           <div className="sds-variant-options sds-variant-workflows">
@@ -95,15 +108,15 @@ export function ImageVariantChoices({
               );
             })}
           </div>
-        </div>
-        {upscale && (
-          <div className="sds-variant-section">
-            <h4>업스케일</h4>
-            <p className="text-sub">가로·세로 2배 · 원본 유지</p>
-            <button
+        </div>}
+        <div className="sds-variant-section">
+          <h4>빠른 변형</h4>
+          <p className="text-sub">선택한 변형을 생성 대기열에 추가합니다.</p>
+          <div className="sds-variant-options sds-variant-quick">
+            {upscale && <button
               type="button"
               data-variant-upscale=""
-              className="sds-variant-work sds-variant-upscale"
+              className="sds-variant-work"
               title={upscale.title}
               disabled={busy || upscale.disabled}
               onClick={upscale.onRun}
@@ -115,22 +128,19 @@ export function ImageVariantChoices({
               <span className="text-sub sds-variant-description">
                 {upscale.title}
               </span>
-            </button>
-          </div>
-        )}
-        <div className="sds-variant-section">
-          <h4>빠른 변형</h4>
-          <p className="text-sub">선택한 변형을 생성 대기열에 추가합니다.</p>
-          <div className="sds-variant-options sds-variant-quick">
+            </button>}
             {oneTimeFlows.map((flow) => (
               <button
                 type="button"
                 key={flow.text}
-                className="round-button back-gray"
+                className="sds-variant-work"
                 disabled={busy}
                 onClick={() => onQuick(flow)}
               >
-                {flow.text}
+                <span className="sds-variant-work-title">
+                  {quickLabels[flow.text]?.icon ?? <FaMagic />}
+                  {quickLabels[flow.text]?.label ?? flow.text}
+                </span>
               </button>
             ))}
           </div>

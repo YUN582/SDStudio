@@ -1,4 +1,5 @@
 import { closeHistoryView } from '../models/historyView';
+import { useEffect, useRef, useState } from 'react';
 import { closeHistoryPreview } from '../models/historyPreview';
 import { DETACHED_INPUT_META } from '../models/inpaintInput';
 import { observer } from 'mobx-react-lite';
@@ -9,15 +10,11 @@ import { contextMenuBackLayer } from './contextMenuBack';
 import {
   FaArrowDown,
   FaArrowUp,
-  FaExchangeAlt,
   FaExpand,
-  FaFolderOpen,
   FaLink,
   FaUnlink,
   FaRedoAlt,
-  FaSearchPlus,
   FaShareSquare,
-  FaThLarge,
 } from 'react-icons/fa';
 import { ActionIcon } from './ActionIcon';
 import { MenuItemLabel } from './ContextMenuList';
@@ -29,6 +26,7 @@ import {
   imageDownloadService,
   imageHistoryService,
   taskQueueService,
+  workFlowService,
 } from '../models';
 import { appState } from '../models/AppService';
 import { dataUriToBase64, deleteImageFiles } from '../models/ImageService';
@@ -56,9 +54,17 @@ import {
   Scene,
   HistoryImageContextAlt,
   SDJob,
+  Session,
 } from '../models/types';
-import { oneTimeFlowMap, oneTimeFlows } from '../models/workflows/OneTimeFlows';
 import { queueNaiUpscaleImages } from '../models/workflows/NaiUpscaleFlow';
+import { estimateNaiUpscaleCost } from '../backends/genVendors/naiUpscale';
+import { getImageDimensions } from './BrushTool';
+import { ImageVariantChoices, QuickVariantFlow } from './ImageVariantChoices';
+import { imageMenuItems } from './imageMenuItems';
+import { appendImportedImage, ImportedImageUse } from '../models/importedImageActions';
+import { referenceDefaultsFor } from '../models/referenceDefaults';
+import { naiCapabilitiesOf } from '../backends/genVendors/naiModelCapabilities';
+import { useGlobalModelVersion } from './useGlobalModelVersion';
 import { extractPromptDataFromBase64 } from '../models/util';
 import {
   addScenesToQueue,
@@ -96,6 +102,39 @@ import {
 } from '../models/sceneCopyFlow';
 
 export const AppContextMenu = observer(() => {
+  const modelVersion = useGlobalModelVersion();
+  const caps = naiCapabilitiesOf(modelVersion);
+  const sharedVars = workFlowService.getDef(appState.curSession?.selectedWorkflow?.workflowType ?? '')?.sharedVars ?? [];
+  const canUseVibe = caps.supportsVibeTransfer && sharedVars.some((field) => field.name === 'vibes');
+  const canUseReference = caps.supportsCharacterReference && sharedVars.some((field) => field.name === 'characterReferences');
+  const [variantContext, setVariantContext] = useState<{
+    session: Session;
+    targets: { scene: GenericScene; path: string }[];
+  }>();
+  const [variantBusy, setVariantBusy] = useState(false);
+  const [upscaleInfo, setUpscaleInfo] = useState<{ cost?: number; error?: string }>();
+  const variantRequest = useRef(false);
+  const imageUseRequest = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    setUpscaleInfo(undefined);
+    const target = variantContext?.targets[0];
+    if (variantContext?.targets.length === 1 && target) {
+      void (async () => {
+        try {
+          const image = await imageService.fetchImage(target.path);
+          if (!image) throw new Error('이미지를 찾을 수 없습니다.');
+          const { width, height } = await getImageDimensions(dataUriToBase64(image));
+          const cost = estimateNaiUpscaleCost(width, height);
+          if (active) setUpscaleInfo({ cost });
+        } catch (error) {
+          if (active) setUpscaleInfo({ error: (error as Error).message });
+        }
+      })();
+    }
+    return () => { active = false; };
+  }, [variantContext]);
   // 선택은 (종류, 이름) 쌍이다 — 변형 탭의 선택으로 같은 이름의 일반 씬을 다루지 않는다
   // (models/sceneSelection.ts, SPEC_GUIDE 드래그 다중 선택 절).
   // 시드 그룹 대상(2026-11-03 — 변형 탭도): 우클릭한 씬의 종류와 같은 종류의 선택만, 선택이 없으면 우클릭한 씬 하나.
@@ -781,38 +820,56 @@ export const AppContextMenu = observer(() => {
       appState.getAppliedCharacterPreset(),
     );
   };
-  const upscaleImages = async (ctx: GallaryImageContextAlt) => {
-    const session = appState.curSession;
-    if (!session || !ctx.scene) return;
-    await queueNaiUpscaleImages(session, ctx.path.map((path) => ({ scene: ctx.scene!, path })));
+  const transformImage = (ctx: GallaryImageContextAlt, session = appState.curSession) => {
+    if (!session || !ctx.scene || !ctx.path.length) return;
+    const targets = ctx.exportImages?.size
+      ? Array.from(ctx.exportImages, ([scene, paths]) => paths.map((path) => ({ scene, path }))).flat()
+      : ctx.path.map((path) => ({ scene: ctx.scene!, path }));
+    setVariantContext({ session, targets });
   };
-  const transformImage = async (ctx: GallaryImageContextAlt) => {
-    const items = oneTimeFlows.map((x) => ({
-      text: x.text,
-      value: x.text,
-    }));
-    const menu = await appState.pushDialogAsync({
-      text: '이미지 변형 방법을 선택하세요',
-      type: 'select',
-      items: items,
-    });
-    if (!menu) return;
-    const menuItem = oneTimeFlowMap.get(menu)!;
-    const input = menuItem.getInput
-      ? await menuItem.getInput(appState.curSession!)
-      : undefined;
-    for (const p of ctx.path) {
-      let image = await imageService.fetchImage(p);
-      image = dataUriToBase64(image!);
-      const job = await extractPromptDataFromBase64(image);
-      menuItem.handler(
-        appState.curSession!,
-        ctx.scene!,
-        image,
-        undefined,
-        job,
-        input,
-      );
+  const runVariant = async (operation: (context: NonNullable<typeof variantContext>) => Promise<boolean>) => {
+    if (!variantContext || variantRequest.current) return;
+    variantRequest.current = true;
+    setVariantBusy(true);
+    try {
+      if (await operation(variantContext)) setVariantContext(undefined);
+    } catch (error) {
+      appState.pushMessage((error as Error).message || '이미지 변형을 예약하지 못했습니다.', 'error');
+    } finally {
+      variantRequest.current = false;
+      setVariantBusy(false);
+    }
+  };
+  const quickTransform = (flow: QuickVariantFlow) => runVariant(async ({ session, targets }) => {
+    const input = flow.getInput ? await flow.getInput(session) : undefined;
+    if (flow.getInput && input == null) return false;
+    for (const { scene, path } of targets) {
+      const image = await imageService.fetchImage(path);
+      if (!image) throw new Error('변형할 이미지를 찾을 수 없습니다.');
+      const base64 = dataUriToBase64(image);
+      const job = await extractPromptDataFromBase64(base64);
+      await flow.handler(session, scene, base64, undefined, job, input);
+    }
+    return true;
+  });
+  const addImagesForUse = async (ctx: GallaryImageContextAlt, use: ImportedImageUse) => {
+    const session = appState.curSession;
+    if (!session || imageUseRequest.current) return;
+    imageUseRequest.current = true;
+    let added = 0;
+    try {
+      const config = await backend.getConfig();
+      for (const path of ctx.path) {
+        const image = await imageService.fetchImage(path);
+        if (!image) throw new Error('추가할 이미지를 찾을 수 없습니다.');
+        await appendImportedImage(session, dataUriToBase64(image), use, config.modelVersion, referenceDefaultsFor(config.modelVersion));
+        added++;
+      }
+      appState.pushMessage(`${use === 'vibe' ? '바이브 트랜스퍼' : '레퍼런스'}에 이미지 ${added}장을 추가했습니다.`);
+    } catch (error) {
+      appState.pushMessage(`${added ? `${added}장 추가 후 중단했습니다. ` : ''}${(error as Error).message}`, 'error');
+    } finally {
+      imageUseRequest.current = false;
     }
   };
   const saveImageAsGlobalPreset = async (ctx: any) => {
@@ -878,8 +935,10 @@ export const AppContextMenu = observer(() => {
       deleteImg(ctx2);
     } else if (id === 'download') {
       downloadImage(ctx2);
-    } else if (id === 'upscale') {
-      upscaleImages(ctx2).catch(() => appState.pushMessage('업스케일 예약 실패'));
+    } else if (id === 'transform') {
+      transformImage(ctx2);
+    } else if (id === 'add-vibe' || id === 'add-reference') {
+      void addImagesForUse(ctx2, id === 'add-vibe' ? 'vibe' : 'reference');
     } else if (id === 'save-global') {
       saveImageAsGlobalPreset(ctx2);
     } else if (id === 'save-character') {
@@ -909,8 +968,8 @@ export const AppContextMenu = observer(() => {
       deleteImg(props.ctx);
     } else if (id === 'transform') {
       transformImage(props.ctx);
-    } else if (id === 'upscale') {
-      upscaleImages(props.ctx).catch(() => appState.pushMessage('업스케일 예약 실패'));
+    } else if (id === 'add-vibe' || id === 'add-reference') {
+      void addImagesForUse(props.ctx, id === 'add-vibe' ? 'vibe' : 'reference');
     } else if (id === 'download') {
       downloadImage(props.ctx);
     } else if (id === 'export-images') {
@@ -995,10 +1054,10 @@ export const AppContextMenu = observer(() => {
       callback: doDelete,
     });
   };
-  const historyUpscaleImage = async (ctx: HistoryImageContextAlt) => {
+  const historyTransformImage = async (ctx: HistoryImageContextAlt) => {
     const resolved = await imageHistoryService.resolve(ctx.entry);
     if (!resolved) return;
-    await queueNaiUpscaleImages(resolved.session, [{ scene: resolved.scene, path: ctx.entry.path }]);
+    transformImage({ type: 'gallary_image', scene: resolved.scene, path: [ctx.entry.path] }, resolved.session);
   };
   const handleHistoryItemClick = ({ id, props }: any) => {
     const ctx = props.ctx as HistoryImageContextAlt;
@@ -1009,6 +1068,10 @@ export const AppContextMenu = observer(() => {
       void appState.saveImageAsGlobalPreset(ctx.entry.path);
     } else if (id === 'save-character') {
       void appState.saveImageAsCharacterPreset(ctx.entry.path);
+    } else if (id === 'save-artist') {
+      void appState.saveImageToArtistLibrary(ctx.entry.path);
+    } else if (id === 'add-vibe' || id === 'add-reference') {
+      void addImagesForUse({ type: 'gallary_image', path: [ctx.entry.path] }, id === 'add-vibe' ? 'vibe' : 'reference');
     } else if (id === 'open-image') {
       ctx.onOpenImage?.();
     } else if (id === 'clipboard') {
@@ -1025,8 +1088,8 @@ export const AppContextMenu = observer(() => {
       imageHistoryService.toggleFavorite(ctx.entry);
     } else if (id === 'download') {
       historyDownloadImage(ctx);
-    } else if (id === 'upscale') {
-      historyUpscaleImage(ctx).catch(() => appState.pushMessage('업스케일 예약 실패'));
+    } else if (id === 'transform') {
+      void historyTransformImage(ctx).catch(() => appState.pushMessage('이미지 변형을 열지 못했습니다.', 'error'));
     } else if (id === 'delete') {
       historyDeleteImage(ctx);
     } else if (id === 'reveal') {
@@ -1178,163 +1241,35 @@ export const AppContextMenu = observer(() => {
         </Item>
       </Menu>
       <Menu id={ContextMenuType.GallaryImage} onVisibilityChange={contextMenuBackLayer(ContextMenuType.GallaryImage)}>
-        <Item id="metadata" onClick={handleImageItemClick2} hidden={({ props }) => props?.ctx?.path?.length !== 1}>
-          <MenuItemLabel icon={<ActionIcon id="gen-settings" size={I} />}>메타 정보 보기</MenuItemLabel>
-        </Item>
-        <Item id="download" onClick={handleImageItemClick2}>
-          <MenuItemLabel icon={<ActionIcon id="download" size={I} />}>이미지 다운로드</MenuItemLabel>
-        </Item>
-        <Item id="export-images" onClick={handleImageItemClick2}>
-          <MenuItemLabel icon={<ActionIcon id="export" size={I} />}>이미지 내보내기</MenuItemLabel>
-        </Item>
-        <Item id="fav" onClick={handleImageItemClick2}>
-          <MenuItemLabel icon={<ActionIcon id="favorite" size={I} />}>즐겨찾기 토글</MenuItemLabel>
-        </Item>
-        <Item id="transform" onClick={handleImageItemClick2}>
-          {/* 이미지 상세 V2 칸의 변형(플러그인) 버튼과 같은 아이콘 */}
-          <MenuItemLabel icon={<FaExchangeAlt size={I} />}>이미지 변형</MenuItemLabel>
-        </Item>
-        <Item id="upscale" onClick={handleImageItemClick2}>
-          {/* 이미지 상세 V2 칸의 업스케일 버튼과 같은 아이콘 */}
-          <MenuItemLabel icon={<FaSearchPlus size={I} />}>업스케일 ×2 (Anlas)</MenuItemLabel>
-        </Item>
-        <Item id="delete" onClick={handleImageItemClick2}>
-          <MenuItemLabel icon={<ActionIcon id="delete" size={I} />}>해당 이미지 삭제</MenuItemLabel>
-        </Item>
-        <Item id="duplicate" onClick={handleImageItemClick2}>
-          <MenuItemLabel icon={<ActionIcon id="duplicate" size={I} />}>해당 이미지 복제</MenuItemLabel>
-        </Item>
-        <Item id="copy" onClick={handleImageItemClick2}>
-          <MenuItemLabel icon={<FaShareSquare size={I} />}>다른 씬으로 이미지 복사</MenuItemLabel>
-        </Item>
-        {!isMobile && (
-          <Item id="clipboard" onClick={handleImageItemClick2}>
-            <MenuItemLabel icon={<ActionIcon id="copy" size={I} />}>이미지 복사</MenuItemLabel>
-          </Item>
-        )}
-        <Item id="open-grid" onClick={handleImageItemClick2} hidden={(p) => !p.props?.ctx?.openGrid}>
-          <MenuItemLabel icon={<FaThLarge size={I} />}>이미지 그리드로 이동</MenuItemLabel>
-        </Item>
-        {!isMobile && (
-          <Item id="reveal" onClick={handleImageItemClick2}>
-            <MenuItemLabel icon={<FaFolderOpen size={I} />}>파일 탐색기에서 열기</MenuItemLabel>
-          </Item>
-        )}
-        {/* 이미지 편집(PC)·생성 설정 적용 — 한 장만 골랐을 때만(2026-11-22) */}
-        {!isMobile && (
-          <Item id="image-edit" onClick={handleImageItemClick2} hidden={(p) => p.props?.ctx?.path?.length !== 1}>
-            <MenuItemLabel icon={<ActionIcon id="edit" size={I} />}>이미지 편집</MenuItemLabel>
-          </Item>
-        )}
-        <Separator />
-        <Item id="save-global" onClick={handleImageItemClick2}>
-          <MenuItemLabel icon={<ActionIcon id="add-scene" size={I} />}>글로벌 프리셋 추가</MenuItemLabel>
-        </Item>
-        <Item id="save-character" onClick={handleImageItemClick2}>
-          <MenuItemLabel icon={<ActionIcon id="character-presets" size={I} />}>캐릭터 프리셋 추가</MenuItemLabel>
-        </Item>
-        <Separator />
-        <Item id="save-artist" onClick={handleImageItemClick2}>
-          <MenuItemLabel icon={<ActionIcon id="artist" size={I} />}>작가 라이브러리에 저장</MenuItemLabel>
-        </Item>
+        {imageMenuItems({ kind: 'gallery', onClick: handleImageItemClick2, mobile: isMobile, canUseVibe, canUseReference })}
       </Menu>
       <Menu id={ContextMenuType.Image} onVisibilityChange={contextMenuBackLayer(ContextMenuType.Image)}>
-        <Item id="metadata" onClick={handleImageItemClick}>
-          <MenuItemLabel icon={<ActionIcon id="gen-settings" size={I} />}>메타 정보 보기</MenuItemLabel>
-        </Item>
-        <Item id="upscale" onClick={handleImageItemClick}>
-          <MenuItemLabel icon={<FaSearchPlus size={I} />}>업스케일 ×2 (Anlas)</MenuItemLabel>
-        </Item>
-        <Item id="download" onClick={handleImageItemClick}>
-          <MenuItemLabel icon={<ActionIcon id="download" size={I} />}>이미지 다운로드</MenuItemLabel>
-        </Item>
-        <Item id="fav" onClick={handleImageItemClick}>
-          <MenuItemLabel icon={<ActionIcon id="favorite" size={I} />}>즐겨찾기 토글</MenuItemLabel>
-        </Item>
-        <Item id="duplicate" onClick={handleImageItemClick}>
-          <MenuItemLabel icon={<ActionIcon id="duplicate" size={I} />}>해당 이미지 복제</MenuItemLabel>
-        </Item>
-        <Item id="copy" onClick={handleImageItemClick}>
-          <MenuItemLabel icon={<FaShareSquare size={I} />}>다른 씬으로 이미지 복사</MenuItemLabel>
-        </Item>
-        {!isMobile && (
-          <Item id="clipboard" onClick={handleImageItemClick}>
-            <MenuItemLabel icon={<ActionIcon id="copy" size={I} />}>이미지 복사</MenuItemLabel>
-          </Item>
-        )}
-        {!isMobile && (
-          <Item id="reveal" onClick={handleImageItemClick}>
-            <MenuItemLabel icon={<FaFolderOpen size={I} />}>파일 탐색기에서 열기</MenuItemLabel>
-          </Item>
-        )}
-        {!isMobile && (
-          <Item id="image-edit" onClick={handleImageItemClick}>
-            <MenuItemLabel icon={<ActionIcon id="edit" size={I} />}>이미지 편집</MenuItemLabel>
-          </Item>
-        )}
-        <Separator />
-        <Item id="save-global" onClick={handleImageItemClick}>
-          <MenuItemLabel icon={<ActionIcon id="add-scene" size={I} />}>글로벌 프리셋 추가</MenuItemLabel>
-        </Item>
-        <Item id="save-character" onClick={handleImageItemClick}>
-          <MenuItemLabel icon={<ActionIcon id="character-presets" size={I} />}>캐릭터 프리셋 추가</MenuItemLabel>
-        </Item>
-        <Separator />
-        <Item id="save-artist" onClick={handleImageItemClick}>
-          <MenuItemLabel icon={<ActionIcon id="artist" size={I} />}>작가 라이브러리에 저장</MenuItemLabel>
-        </Item>
+        {imageMenuItems({ kind: 'image', onClick: handleImageItemClick, mobile: isMobile, canUseVibe, canUseReference })}
       </Menu>
       <Menu id={ContextMenuType.HistoryImage} onVisibilityChange={contextMenuBackLayer(ContextMenuType.HistoryImage)}>
-        <Item id="metadata" onClick={handleHistoryItemClick}>
-          <MenuItemLabel icon={<ActionIcon id="gen-settings" size={I} />}>메타 정보 보기</MenuItemLabel>
-        </Item>
-        <Item id="fav" onClick={handleHistoryItemClick}>
-          <MenuItemLabel icon={<ActionIcon id="favorite" size={I} />}>즐겨찾기 토글</MenuItemLabel>
-        </Item>
-        <Separator />
-        <Item id="upscale" onClick={handleHistoryItemClick}>
-          <MenuItemLabel icon={<FaSearchPlus size={I} />}>업스케일 ×2 (Anlas)</MenuItemLabel>
-        </Item>
-        {!isMobile && (
-          <Item id="image-edit" onClick={handleHistoryItemClick}>
-            <MenuItemLabel icon={<ActionIcon id="edit" size={I} />}>이미지 편집</MenuItemLabel>
-          </Item>
-        )}
-        <Separator />
-        <Item id="open-image" onClick={handleHistoryItemClick} hidden={({ props }) => !props?.ctx?.onOpenImage}>
-          <MenuItemLabel icon={<FaExpand size={I} />}>이미지로 이동</MenuItemLabel>
-        </Item>
-        <Item id="goto-scene" onClick={handleHistoryItemClick}>
-          <MenuItemLabel icon={<ActionIcon id="scene-find" size={I} />}>해당 씬으로 이동</MenuItemLabel>
-        </Item>
-        <Item id="open-grid" onClick={handleHistoryItemClick}>
-          <MenuItemLabel icon={<FaThLarge size={I} />}>이미지 그리드로 이동</MenuItemLabel>
-        </Item>
-        {!isMobile && (
-          <Item id="reveal" onClick={handleHistoryItemClick}>
-            <MenuItemLabel icon={<FaFolderOpen size={I} />}>파일 탐색기에서 열기</MenuItemLabel>
-          </Item>
-        )}
-        <Separator />
-        <Item id="download" onClick={handleHistoryItemClick}>
-          <MenuItemLabel icon={<ActionIcon id="download" size={I} />}>이미지 다운로드</MenuItemLabel>
-        </Item>
-        {!isMobile && (
-          <Item id="clipboard" onClick={handleHistoryItemClick}>
-            <MenuItemLabel icon={<ActionIcon id="copy" size={I} />}>이미지 복사</MenuItemLabel>
-          </Item>
-        )}
-        <Item id="save-global" onClick={handleHistoryItemClick}>
-          <MenuItemLabel icon={<ActionIcon id="add-scene" size={I} />}>글로벌 프리셋 추가</MenuItemLabel>
-        </Item>
-        <Item id="save-character" onClick={handleHistoryItemClick}>
-          <MenuItemLabel icon={<ActionIcon id="character-presets" size={I} />}>캐릭터 프리셋 추가</MenuItemLabel>
-        </Item>
-        <Separator />
-        <Item id="delete" onClick={handleHistoryItemClick}>
-          <MenuItemLabel icon={<ActionIcon id="delete" size={I} />}>해당 이미지 삭제</MenuItemLabel>
-        </Item>
+        {imageMenuItems({ kind: 'history', onClick: handleHistoryItemClick, mobile: isMobile, canUseVibe, canUseReference })}
       </Menu>
+      <ImageVariantChoices
+        isOpen={!!variantContext}
+        path={variantContext?.targets[0]?.path ?? ''}
+        imageCount={variantContext?.targets.length ?? 0}
+        busy={variantBusy}
+        upscale={{
+          label: '업스케일 ×2',
+          title: (variantContext?.targets.length ?? 0) > 1
+            ? '이미지 크기를 확인한 뒤 총 Anlas 비용을 안내합니다.'
+            : upscaleInfo?.error ?? (upscaleInfo?.cost
+              ? `업스케일 비용: 1장당 ${upscaleInfo.cost} Anlas · 원본 유지`
+              : '업스케일 비용 확인 중'),
+          disabled: variantContext?.targets.length === 1 && !upscaleInfo?.cost,
+          onRun: () => { void runVariant(async ({ session, targets }) => {
+            await queueNaiUpscaleImages(session, targets);
+            return true;
+          }); },
+        }}
+        onQuick={(flow) => { void quickTransform(flow); }}
+        onClose={() => { if (!variantRequest.current) setVariantContext(undefined); }}
+      />
       <Menu id={ContextMenuType.Style} onVisibilityChange={contextMenuBackLayer(ContextMenuType.Style)}>
         <Item id="export" onClick={handleStyleItemClick}>
           <MenuItemLabel icon={<ActionIcon id="export" size={I} />}>해당 그림체 내보내기</MenuItemLabel>

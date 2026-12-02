@@ -2,9 +2,13 @@ import React from 'react';
 import { fireEvent, render, waitFor, within } from '@testing-library/react';
 
 const mockContexts: Record<string, any> = {};
-const mockBackend = { openImageEditor: jest.fn(), watchImage: jest.fn(), copyImageToClipboard: jest.fn() };
+const mockBackend = { openImageEditor: jest.fn(), watchImage: jest.fn(), copyImageToClipboard: jest.fn(), getConfig: jest.fn() };
 const mockImages = { fetchImage: jest.fn() };
 const mockHistory = { resolve: jest.fn() };
+const mockAppend = jest.fn();
+const mockQuick = jest.fn();
+const mockUpscale = jest.fn();
+let mockModel = '4-5-full';
 const mockState = {
   curSession: {} as object,
   selectedSceneCount: () => 0,
@@ -12,6 +16,8 @@ const mockState = {
   pushMessage: jest.fn(),
   openExternalImage: jest.fn(),
   saveImageAsGlobalPreset: jest.fn(),
+  saveImageAsCharacterPreset: jest.fn(),
+  saveImageToArtistLibrary: jest.fn(),
 };
 
 // Substitute only the menu host. Render AppContextMenu and run its actual click handlers.
@@ -21,13 +27,22 @@ jest.mock('react-contexify', () => {
   return {
     Menu: ({ id, children }: any) => R.createElement(Context.Provider, { value: id },
       R.createElement('section', { role: 'menu', 'aria-label': id }, children)),
-    Item: ({ id, hidden, onClick, children }: any) => {
+    Item: ({ id, hidden, disabled, onClick, children }: any) => {
       const menu = R.useContext(Context);
       const props = { ctx: mockContexts[menu] };
       if (typeof hidden === 'function' ? hidden({ props }) : hidden) return null;
       return R.createElement('button', {
-        role: 'menuitem', onClick: () => onClick({ id, props }),
+        role: 'menuitem', disabled: typeof disabled === 'function' ? disabled({ props }) : disabled,
+        onClick: () => onClick({ id, props }),
       }, children);
+    },
+    Submenu: ({ label, disabled, children }: any) => {
+      const menu = R.useContext(Context);
+      const props = { ctx: mockContexts[menu] };
+      return R.createElement('div', { 'data-submenu': true },
+        R.createElement('button', { role: 'menuitem', 'aria-haspopup': true,
+          disabled: typeof disabled === 'function' ? disabled({ props }) : disabled }, label),
+        children);
     },
     Separator: () => R.createElement('hr'),
   };
@@ -35,6 +50,7 @@ jest.mock('react-contexify', () => {
 jest.mock('..', () => ({
   backend: mockBackend, imageService: mockImages, imageHistoryService: mockHistory,
   isMobile: false,
+  workFlowService: { getDef: () => ({ sharedVars: [{ name: 'vibes' }, { name: 'characterReferences' }] }), i2iFlows: [] },
 }));
 jest.mock('../AppService', () => ({ appState: mockState }));
 jest.mock('../types', () => ({ ContextMenuType: {
@@ -46,9 +62,16 @@ jest.mock('../imageStateUndo', () => ({}));
 jest.mock('../TrashService', () => ({}));
 jest.mock('../deleteFlowRules', () => ({}));
 jest.mock('../SessionService', () => ({}));
-jest.mock('../workflows/OneTimeFlows', () => ({}));
-jest.mock('../workflows/NaiUpscaleFlow', () => ({}));
-jest.mock('../util', () => ({}));
+jest.mock('../workflows/OneTimeFlows', () => ({ oneTimeFlows: [{ text: '배경제거', handler: (...args: any[]) => mockQuick(...args) }] }));
+jest.mock('../workflows/NaiUpscaleFlow', () => ({ queueNaiUpscaleImages: (...args: any[]) => mockUpscale(...args) }));
+jest.mock('../importedImageActions', () => ({ appendImportedImage: (...args: any[]) => mockAppend(...args) }));
+jest.mock('../../componenets/useGlobalModelVersion', () => ({ useGlobalModelVersion: () => mockModel }));
+jest.mock('../../componenets/BrushTool', () => ({ getImageDimensions: async () => ({ width: 832, height: 1216 }) }));
+jest.mock('../../componenets/ModalOverlay', () => ({
+  __esModule: true,
+  default: ({ isOpen, children, footer }: any) => isOpen ? <div role="dialog">{children}{footer}</div> : null,
+}));
+jest.mock('../util', () => ({ extractPromptDataFromBase64: async () => undefined }));
 jest.mock('../sceneQueueActions', () => ({}));
 jest.mock('../sceneSeedGroups', () => ({}));
 jest.mock('../i2iBatchFlow', () => ({}));
@@ -72,13 +95,15 @@ const scene = { name: 'source', type: 'scene' };
 const entry = { id: 'history-id', path: 'source.png' };
 beforeEach(() => {
   jest.clearAllMocks();
-  mockState.curSession = {};
+  mockState.curSession = { selectedWorkflow: { workflowType: 'SDImageGen', presetName: 'current' } };
+  mockModel = '4-5-full';
   mockContexts.gallary_image = { path: ['source.png'], scene };
   mockContexts.image = { path: 'source.png', scene };
   mockContexts.history_image = { entry, onOpenImage: jest.fn() };
   mockBackend.openImageEditor.mockResolvedValue(undefined);
   mockBackend.watchImage.mockResolvedValue(undefined);
   mockImages.fetchImage.mockResolvedValue('data:image/png;base64,metadata-base64');
+  mockBackend.getConfig.mockResolvedValue({ modelVersion: '4-5-full' });
   mockHistory.resolve.mockResolvedValue({ session: mockState.curSession, scene });
 });
 
@@ -149,4 +174,56 @@ test.each(imageMenus)('%s copies image pixels to the OS clipboard', async (name)
   fireEvent.click(mountMenu(name).getByRole('menuitem', { name: '이미지 복사' }));
   await waitFor(() => expect(mockBackend.copyImageToClipboard).toHaveBeenCalledWith('source.png'));
   expect(mockBackend.copyImageToClipboard).toHaveBeenCalledTimes(1);
+});
+
+test.each(imageMenus)('%s groups libraries together and keeps deletion last', (name) => {
+  const menu = mountMenu(name);
+  const rows = menu.getAllByRole('menuitem');
+  expect(rows.at(-1)?.textContent).toBe('이미지 삭제');
+  expect(menu.queryByRole('menuitem', { name: /업스케일/ })).toBeNull();
+  const library = menu.getByRole('menuitem', { name: '라이브러리에 추가' }).parentElement!;
+  expect(within(library).getByRole('menuitem', { name: '글로벌 프리셋 추가' })).toBeDefined();
+  expect(within(library).getByRole('menuitem', { name: '캐릭터 프리셋 추가' })).toBeDefined();
+  expect(within(library).getByRole('menuitem', { name: '작가 라이브러리 추가' })).toBeDefined();
+});
+
+test.each(imageMenus)('%s adds selected pixels to the current project reference', async (name) => {
+  fireEvent.click(mountMenu(name).getByRole('menuitem', { name: '레퍼런스에 추가' }));
+  await waitFor(() => expect(mockAppend).toHaveBeenCalledWith(mockState.curSession, 'metadata-base64', 'reference', '4-5-full', expect.any(Object)));
+});
+
+test('multi-selection adds each selected image to vibes once', async () => {
+  mockContexts.gallary_image.path.push('other.png');
+  fireEvent.click(mountMenu('gallary_image').getByRole('menuitem', { name: '바이브 트랜스퍼에 추가' }));
+  await waitFor(() => expect(mockAppend).toHaveBeenCalledTimes(2));
+  expect(mockImages.fetchImage.mock.calls.map(call => call[0])).toEqual(['source.png', 'other.png']);
+});
+
+test('V5 disables unsupported vibe use while retaining reference use', () => {
+  mockModel = '5-full';
+  const menu = mountMenu('gallary_image');
+  expect((menu.getByRole('menuitem', { name: '바이브 트랜스퍼에 추가' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((menu.getByRole('menuitem', { name: '레퍼런스에 추가' }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+test.each(imageMenus)('%s opens the shared choices and queues upscale only after it is chosen', async (name) => {
+  const view = render(<AppContextMenu />);
+  fireEvent.click(within(view.getByRole('menu', { name })).getByRole('menuitem', { name: '이미지 변형' }));
+  const modal = await view.findByRole('dialog');
+  const upscale = within(modal).getByRole('button', { name: /업스케일 ×2/ }) as HTMLButtonElement;
+  await waitFor(() => expect(upscale.disabled).toBe(false));
+  expect(mockUpscale).not.toHaveBeenCalled();
+  fireEvent.click(upscale);
+  await waitFor(() => expect(mockUpscale).toHaveBeenCalledWith(mockState.curSession, [{ scene, path: 'source.png' }]));
+});
+
+test('quick transformations preserve each selected image owner', async () => {
+  const variant = { name: 'paint', type: 'inpaint' };
+  mockContexts.gallary_image.path.push('variant.png');
+  mockContexts.gallary_image.exportImages = new Map([[scene, ['source.png']], [variant, ['variant.png']]]);
+  const view = render(<AppContextMenu />);
+  fireEvent.click(within(view.getByRole('menu', { name: 'gallary_image' })).getByRole('menuitem', { name: '이미지 변형' }));
+  fireEvent.click(within(await view.findByRole('dialog')).getByRole('button', { name: '배경 제거' }));
+  await waitFor(() => expect(mockQuick).toHaveBeenCalledTimes(2));
+  expect(mockQuick.mock.calls.map(call => [call[1], call[2]])).toEqual([[scene, 'metadata-base64'], [variant, 'metadata-base64']]);
 });
