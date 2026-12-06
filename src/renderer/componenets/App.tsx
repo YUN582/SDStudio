@@ -247,10 +247,11 @@ export const App = observer(() => {
           appState.toggleLeftPanel();
           break;
         case 'toggle-project-favorite':
-          if (appState.curSession) {
+          if (appState.projectSession) {
             // 되돌리기 전역 스택에 기록(2차 묶음 2 P1-a)
-            toggleFavoriteRecorded(appState.curSession.name).then(() => {
-              const isFav = sessionService.isFavorite(appState.curSession!.name);
+            const name = appState.projectSession.name;
+            toggleFavoriteRecorded(name).then(() => {
+              const isFav = sessionService.isFavorite(name);
               appState.pushMessage(isFav ? '즐겨찾기에 추가되었습니다' : '즐겨찾기에서 제거되었습니다');
             });
           }
@@ -605,53 +606,56 @@ export const App = observer(() => {
     setBrowserPage(null);
   }, [appState.webSearchEnabled, appState.curSession?.name]);
 
+  const [selectedProjectTab, setSelectedProjectTab] = useState(0);
   const tabs = [
-    {
-      label: '이미지 생성',
-      content: (isActive: boolean) => <QueueControl type="scene" isActive={isActive} showPannel />,
-      emoji: <FaImages />,
-      onClick: () => {
-        appState.curMainTab = 'scene';
+    ...(appState.projectSession ? [
+      {
+        label: '이미지 생성',
+        content: (isActive: boolean) => <QueueControl type="scene" isActive={isActive} showPannel />,
+        emoji: <FaImages />,
+        onClick: () => {
+          appState.curMainTab = 'scene';
+        },
       },
-    },
-    {
-      label: '이미지 변형',
-      content: (isActive: boolean) => <QueueControl type="inpaint" isActive={isActive} showPannel />,
-      emoji: <FaPenFancy />,
-      onClick: () => {
-        appState.curMainTab = 'inpaint';
+      {
+        label: '이미지 변형',
+        content: (isActive: boolean) => <QueueControl type="inpaint" isActive={isActive} showPannel />,
+        emoji: <FaPenFancy />,
+        onClick: () => {
+          appState.curMainTab = 'inpaint';
+        },
       },
-    },
-    {
-      label: '글로벌 프리셋',
-      content: (isActive: boolean) => <GlobalPresetTab isActive={isActive} />,
-      emoji: <ActionIcon id="global-presets" />,
-      banToggle: true,
-      onClick: () => {
-        appState.curMainTab = 'other';
-        // 부팅 때 읽지 못해 막혀 있으면 탭을 열 때 한 번 다시 읽는다(성공하면 차단 해제)
-        void globalPresetService.reloadIfFailed();
+      {
+        label: '글로벌 프리셋',
+        content: (isActive: boolean) => <GlobalPresetTab isActive={isActive} />,
+        emoji: <ActionIcon id="global-presets" />,
+        banToggle: true,
+        onClick: () => {
+          appState.curMainTab = 'other';
+          // 부팅 때 읽지 못해 막혀 있으면 탭을 열 때 한 번 다시 읽는다(성공하면 차단 해제)
+          void globalPresetService.reloadIfFailed();
+        },
       },
-    },
-    {
-      label: '작가 라이브러리',
-      content: (isActive: boolean) => <ArtistLibraryTab isActive={isActive} />,
-      emoji: <FaPalette />,
-      banToggle: true,
-      onClick: () => {
-        appState.curMainTab = 'other';
+      {
+        label: '작가 라이브러리',
+        content: (isActive: boolean) => <ArtistLibraryTab isActive={isActive} />,
+        emoji: <FaPalette />,
+        banToggle: true,
+        onClick: () => {
+          appState.curMainTab = 'other';
+        },
       },
-    },
+      {
+          label: '캐릭터 프리셋',
+        content: (isActive: boolean) => <CharacterPresetTab isActive={isActive} />,
+        emoji: <ActionIcon id="character-presets" />,
+        banToggle: true,
+        onClick: () => { appState.curMainTab = 'other'; },
+      },
+    ] : []),
     {
-      // NAI풍 즉시 생성 화면. banToggle 미설정 → 모바일에서 공용 "프롬프트 열기" 사용
-      label: '캐릭터 프리셋',
-      content: (isActive: boolean) => <CharacterPresetTab isActive={isActive} />,
-      emoji: <ActionIcon id="character-presets" />,
-      banToggle: true,
-      onClick: () => { appState.curMainTab = 'other'; },
-    },
-    {
-      label: '퀵 생성',
+      label: '빠른 생성',
+      hidden: true,
       // isActive: 모바일 V2 에서 활성일 때만 하단 바 자리를 [생성][해상도]로 쓴다
       content: (isActive: boolean) => <QuickModeTab isActive={isActive} />,
       emoji: <FaBolt />,
@@ -659,7 +663,7 @@ export const App = observer(() => {
         appState.curMainTab = 'other';
       },
     },
-    ...(!isMobile && appState.webSearchEnabled ? [{
+    ...(!isMobile && appState.projectSession && appState.webSearchEnabled ? [{
       label: '웹 검색',
       content: browserPage && <EmbeddedBrowser requestedPage={browserPage} />,
       emoji: <FaGlobe />,
@@ -670,10 +674,16 @@ export const App = observer(() => {
       },
     }] : []),
   ];
-  // 세션 전환 시 메인 탭이 첫 탭(이미지생성)으로 리마운트되므로 문맥도 리셋
+  const quickTabIndex = tabs.findIndex(tab => tab.hidden);
+  const activeMainTab = appState.quickGenerationOpen ? quickTabIndex :
+    selectedProjectTab < tabs.length ? selectedProjectTab : 0;
   useEffect(() => {
-    appState.curMainTab = 'scene';
+    setSelectedProjectTab(0);
   }, [appState.curSession?.name]);
+  useEffect(() => {
+    appState.curMainTab = appState.quickGenerationOpen ? 'other' :
+      activeMainTab === 0 ? 'scene' : activeMainTab === 1 ? 'inpaint' : 'other';
+  }, [activeMainTab, appState.quickGenerationOpen]);
 
   // 모바일 키보드 위 칩(Danbooru 검색·가중치 조정)은 MobileKeyboardChip 으로 분리(2026-09-26).
   // 텍스트 드래그 → "Danbooru로 검색"
@@ -785,6 +795,11 @@ export const App = observer(() => {
           <TabComponent
             key={appState.curSession.name}
             tabs={tabs}
+            activeTab={activeMainTab}
+            onTabChange={index => {
+              appState.quickGenerationOpen = index === quickTabIndex;
+              if (index !== quickTabIndex) setSelectedProjectTab(index);
+            }}
             toggleView={
               <PreSetEditor
                 key={appState.curSession.name + '2'}

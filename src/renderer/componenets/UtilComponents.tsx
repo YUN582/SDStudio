@@ -178,6 +178,7 @@ export const FileUploadBase64: React.FC<{
 
 interface TabProps {
   label: string;
+  hidden?: boolean;
   content: React.ReactNode | ((isActive: boolean) => React.ReactNode);
   banToggle?: boolean;
   emoji: React.ReactNode;
@@ -192,6 +193,8 @@ interface TabComponentProps {
   className?: string;
   left?: boolean;
   defaultActiveTab?: number;
+  activeTab?: number;
+  onTabChange?: (index: number) => void;
   /**
    * 모바일 탭 배치(2026-09-26, 씬 편집 창): 'wide'=위 한 줄을 전체 폭 등분(엄지가 닿게), 'bottom'=본문 아래
    * 하단 탭 바(V2 메인 줄 언어, V2MainRow 재사용). 지정하지 않으면 기존(오른쪽 정렬 아이콘 스트립). PC 는 불변.
@@ -206,11 +209,14 @@ export const TabComponent: React.FC<TabComponentProps> = ({
   tabs,
   toggleView,
   defaultActiveTab = 0,
+  activeTab: controlledTab,
+  onTabChange,
   mobileTabs,
   mobileTabsHidden,
 }) => {
   const [selectedTab, setActiveTab] = useState(defaultActiveTab);
-  const activeTab = selectedTab < tabs.length ? selectedTab : 0;
+  const currentTab = controlledTab ?? selectedTab;
+  const activeTab = currentTab < tabs.length ? currentTab : 0;
   useEffect(() => {
     if (selectedTab >= tabs.length) {
       setActiveTab(0);
@@ -222,6 +228,7 @@ export const TabComponent: React.FC<TabComponentProps> = ({
   const handleTabClick = (index: number) => {
     tabs[index].onClick?.();
     setActiveTab(index);
+    onTabChange?.(index);
   };
 
   useEffect(() => {
@@ -261,7 +268,7 @@ export const TabComponent: React.FC<TabComponentProps> = ({
         {/* 좁은 폭(좁은 창 또는 두꺼운 좌우 패널) 대응: 버튼은 flex-none 으로 눌리지 않게
             하고 컨테이너가 가로 스크롤 — 글자가 세로로 깨지는 문제 방지(모바일 변형과 동일 기법) */}
         <div className="tab-line md:flex w-full max-w-full min-w-0 overflow-x-auto no-scrollbar hidden" data-tab-line="main">
-          {tabs.map((tab, index) => (
+          {tabs.map((tab, index) => !tab.hidden && (
             <button
               key={index}
               className={
@@ -299,7 +306,7 @@ export const TabComponent: React.FC<TabComponentProps> = ({
             // .tab-seg 마감이 width:fit-content 라 유틸 w-full 이 밀린다 → 인라인으로 전체 폭
             style={wideTabs ? { width: '100%' } : undefined}
           >
-            {tabs.map((tab, index) => (
+            {tabs.map((tab, index) => !tab.hidden && (
               <button
                 key={index}
                 className={
@@ -345,13 +352,13 @@ export const TabComponent: React.FC<TabComponentProps> = ({
       {bottomTabs && !mobileTabsHidden && (
         <div className="md:hidden" data-tab-bar="bottom">
           <V2MainRow
-            slots={tabs.map((tab, index) => ({
+            slots={tabs.flatMap((tab, index) => tab.hidden ? [] : [{
               key: `tab-${index}`,
               name: tab.shortLabel ?? tab.label,
               icon: tab.emoji,
               tone: index === activeTab ? 'accent' : 'default',
               onTap: () => handleTabClick(index),
-            }))}
+            }])}
           />
         </div>
       )}

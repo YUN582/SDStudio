@@ -478,7 +478,7 @@ const SessionSelect = observer(({ variant = 'bar', side = 'left', mobileLead }: 
             <div className="flex-1 min-w-0">
               <DropdownSelect
                 menuPlacement="auto"
-                selectedOption={appState.curSession?.name}
+                selectedOption={appState.projectSession?.name}
                 options={
                   [...sessionNames]
                     .sort((a, b) => {
@@ -507,9 +507,9 @@ const SessionSelect = observer(({ variant = 'bar', side = 'left', mobileLead }: 
               >
                 <FaBars size={14} className="flex-none text-sky-500 dark:text-sky-300" />
                 <span className="truncate flex-1 text-left text-sm">
-                  {appState.curSession
-                    ? (sessionService.isFavorite(appState.curSession.name) ? '⭐ ' : '') +
-                      appState.curSession.name
+                  {appState.projectSession
+                    ? (sessionService.isFavorite(appState.projectSession.name) ? '⭐ ' : '') +
+                      appState.projectSession.name
                     : '프로젝트 선택'}
                 </span>
                 <FaChevronDown size={12} className="flex-none text-faint" />

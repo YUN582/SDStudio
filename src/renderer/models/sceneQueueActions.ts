@@ -183,7 +183,7 @@ export const queueQuickScene = async (
     preset,
     shared,
   );
-  await copyPresetAssets(promptSession, quickSession, shared);
+  if (promptSession !== quickSession) await copyPresetAssets(promptSession, quickSession, shared);
   const snapshot = randomSize.enabled ? await taskQueueService.captureGenerationSnapshot() : undefined;
   for (let i = 0; i < prompts.length; i++) {
     if (randomSize.enabled) {

@@ -1572,7 +1572,7 @@ export class TemplateService {
       try {
         await sessionService.update();
       } catch (e) {
-        console.warn('퀵 생성: 프로젝트 목록 다시 읽기 실패:', e);
+        console.warn('빠른 생성: 프로젝트 목록 다시 읽기 실패:', e);
       }
       cur = this.quickGenName;
     }
@@ -1599,17 +1599,17 @@ export class TemplateService {
       if (s) return s;
     }
     // 새로 생성 — 이름 충돌 시 번호 부여
-    let name = '퀵 생성';
+    let name = '빠른 생성';
     let i = 2;
     while (sessionService.list().includes(name)) {
-      name = `퀵 생성 (${i})`;
+      name = `빠른 생성 (${i})`;
       i++;
     }
     try {
       await sessionService.add(name);
     } catch (e: any) {
       getAppState().pushMessage(
-        e.message || '퀵 생성 전용 프로젝트 생성에 실패했습니다.',
+        e.message || '빠른 생성 전용 프로젝트 생성에 실패했습니다.',
       );
       return null;
     }

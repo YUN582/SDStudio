@@ -12,7 +12,6 @@ import {
   imageService,
   sessionService,
   taskQueueService,
-  templateService,
 } from '../models';
 import { appState } from '../models/AppService';
 import { queueQuickScene } from '../models/sceneQueueActions';
@@ -73,7 +72,7 @@ const QuickModeTab = observer(({ isActive = true }: { isActive?: boolean }) => {
       appState.mobileV2QuickBar = false;
     };
   }, [v2Bar]);
-  const curSession = appState.curSession!;
+  const curSession = appState.curSession;
   // 퀵 생성 전용 프로젝트 — 마운트 시 확보(없으면 자동 생성). 로드 전엔 null.
   const [quickSession, setQuickSession] = useState<Session | null>(null);
   const [latestPath, setLatestPath] = useState<string | undefined>(undefined);
@@ -92,7 +91,7 @@ const QuickModeTab = observer(({ isActive = true }: { isActive?: boolean }) => {
 
   useEffect(() => {
     let canceled = false;
-    templateService.ensureQuickGenProject().then((s) => {
+    appState.ensureQuickGenerationSession().then((s) => {
       if (!canceled) setQuickSession(s);
     });
     return () => {
@@ -232,10 +231,10 @@ const QuickModeTab = observer(({ isActive = true }: { isActive?: boolean }) => {
       producedRef.current = false; // 다음 사이클 판정을 위해 리셋
       (async () => {
         try {
-          if (!quickSession) throw new Error('퀵 생성 프로젝트가 없습니다');
+          if (!quickSession) throw new Error('빠른 생성 설정이 없습니다');
           const scene = ensureDefaultScene(quickSession);
           await queueQuickScene(
-            curSession,
+            curSession ?? quickSession,
             quickSession,
             scene,
             generationCountRef.current,
@@ -264,7 +263,7 @@ const QuickModeTab = observer(({ isActive = true }: { isActive?: boolean }) => {
       return false;
     }
     if (!quickSession) {
-      appState.pushMessage('퀵 생성 프로젝트를 준비하지 못했습니다');
+      appState.pushMessage('빠른 생성 설정을 준비하지 못했습니다');
       return false;
     }
     return true;
@@ -275,7 +274,7 @@ const QuickModeTab = observer(({ isActive = true }: { isActive?: boolean }) => {
     try {
       const scene = ensureDefaultScene(quickSession!);
       await queueQuickScene(
-        curSession,
+        curSession ?? quickSession!,
         quickSession!,
         scene,
         generationCount,
@@ -400,10 +399,10 @@ const QuickModeTab = observer(({ isActive = true }: { isActive?: boolean }) => {
           </div>
         )}
         {paths.length > 1 && <>
-          <button type="button" aria-label="퀵 생성 이전 이미지" title="이전 이미지 (←)"
+          <button type="button" aria-label="빠른 생성 이전 이미지" title="이전 이미지 (←)"
             className="absolute left-3 top-1/2 -translate-y-1/2 round-button back-gray w-9 h-9 disabled:opacity-30"
             disabled={selectedIndex <= 0} onClick={() => navigate(-1)}><FaChevronLeft size={16} /></button>
-          <button type="button" aria-label="퀵 생성 다음 이미지" title="다음 이미지 (→)"
+          <button type="button" aria-label="빠른 생성 다음 이미지" title="다음 이미지 (→)"
             className="absolute right-3 top-1/2 -translate-y-1/2 round-button back-gray w-9 h-9 disabled:opacity-30"
             disabled={selectedIndex >= paths.length - 1} onClick={() => navigate(1)}><FaChevronRight size={16} /></button>
           <span className="absolute bottom-3 right-3 px-2 py-1 rounded-md bg-[var(--c-zone)] text-muted text-xs tabular-nums">{selectedIndex + 1} / {paths.length}</span>
@@ -435,7 +434,7 @@ const QuickModeTab = observer(({ isActive = true }: { isActive?: boolean }) => {
                 개수:
               </span>
               <input
-                aria-label="퀵 생성 개수"
+                aria-label="빠른 생성 개수"
                 min={SAMPLE_COUNT_MIN}
                 max={SAMPLE_COUNT_MAX}
                 className={

@@ -308,7 +308,7 @@ describe('T5 만들기 전에 확인', () => {
     expect(files.get(F)).toBe(other);
   });
 
-  test('「없음」 오판 뒤 퀵 생성 진입(조사 경로 6): 「퀵 생성」을 만들고 지정 전체를 덮지 않는다 → 다음 진입에서 다시 읽어 디스크 지정 보존', async () => {
+  test('「없음」 오판 뒤 빠른 생성 진입(조사 경로 6): 「빠른 생성」을 만들고 지정 전체를 덮지 않는다 → 다음 진입에서 다시 읽어 디스크 지정 보존', async () => {
     const svc = new TemplateService();
     await svc.ensureLoaded();
     files.set(F, other);
@@ -316,12 +316,12 @@ describe('T5 만들기 전에 확인', () => {
     expect(sessionService.add).not.toHaveBeenCalled();
     expect(files.get(F)).toBe(other);
     expect(notices.map((n) => n.type)).toContain('write-conflict');
-    // 다시 진입 = reloadIfFailed → 디스크 지정을 읽고 차단 해제 → 퀵 생성 프로젝트를 만들되 T1 지정은 남는다
-    expect(await svc.ensureQuickGenProject()).toEqual({ name: '퀵 생성' });
+    // 다시 진입 = reloadIfFailed → 디스크 지정을 읽고 차단 해제 → 빠른 생성 프로젝트를 만들되 T1 지정은 남는다
+    expect(await svc.ensureQuickGenProject()).toEqual({ name: '빠른 생성' });
     const saved = JSON.parse(files.get(F)!);
     expect(saved.sceneTemplates).toEqual(['T1']);
-    expect(saved.hiddenSceneTemplates).toEqual(['T1', '퀵 생성']);
-    expect(saved.quickGenProject).toBe('퀵 생성');
+    expect(saved.hiddenSceneTemplates).toEqual(['T1', '빠른 생성']);
+    expect(saved.quickGenProject).toBe('빠른 생성');
   });
 
   test('정상 상태의 createSceneTemplate 은 종전대로 만들고 지정한다', async () => {
@@ -337,7 +337,7 @@ describe('T5 만들기 전에 확인', () => {
 });
 
 describe('T5 고아 숨김 자동 해제', () => {
-  test('숨김에만 있는 이름은 풀리고, 지정·퀵 생성 이름은 유지, 저장 1회 + 안내 1회', async () => {
+  test('숨김에만 있는 이름은 풀리고, 지정·빠른 생성 이름은 유지, 저장 1회 + 안내 1회', async () => {
     files.set(
       F,
       legacySerialize({

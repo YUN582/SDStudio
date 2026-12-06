@@ -8,12 +8,13 @@ const fetchImage = jest.fn(async () => 'data:image/png;base64,QUJD');
 const imageEvents = new EventTarget();
 const quickScene = { name: 'default', resolution: 'portrait', meta: new Map([['__sdstudioQuickGenCountV1', 10]]) };
 const quickSession = {
-  name: '퀵 생성',
+  name: '빠른 생성',
   scenes: new Map([['default', quickScene]]),
 };
 const currentSession = { name: '현재 프로젝트' };
 const appState = {
-  curSession: currentSession,
+  curSession: currentSession as typeof currentSession | undefined,
+  ensureQuickGenerationSession: jest.fn(async () => quickSession),
   samples: 10,
   mobileV2QuickBar: false,
   dialogs: [],
@@ -82,6 +83,7 @@ beforeEach(() => {
   shortcuts = new KeyboardShortcutService();
   shortcuts.install();
   appState.samples = 10;
+  appState.curSession = currentSession;
   appState.floatViewCount = 0;
   outputs = [];
   jest.clearAllMocks();
@@ -91,13 +93,13 @@ test('quick navigation works with global shortcuts installed, from older to newe
   outputs = ['2.png', '3.png', '1.png'];
   await act(async () => { root.render(<QuickModeTab />); await Promise.resolve(); });
   expect(fetchImage).toHaveBeenLastCalledWith('outs/quick/default/3.png');
-  expect((host.querySelector('[aria-label="퀵 생성 다음 이미지"]') as HTMLButtonElement).disabled).toBe(true);
-  await act(async () => (host.querySelector('[aria-label="퀵 생성 이전 이미지"]') as HTMLButtonElement).click());
+  expect((host.querySelector('[aria-label="빠른 생성 다음 이미지"]') as HTMLButtonElement).disabled).toBe(true);
+  await act(async () => (host.querySelector('[aria-label="빠른 생성 이전 이미지"]') as HTMLButtonElement).click());
   expect(fetchImage).toHaveBeenLastCalledWith('outs/quick/default/2.png');
   await act(async () => host.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })));
   expect(fetchImage).toHaveBeenLastCalledWith('outs/quick/default/1.png');
   const calls = fetchImage.mock.calls.length;
-  (host.querySelector('[aria-label="퀵 생성 개수"]') as HTMLInputElement).focus();
+  (host.querySelector('[aria-label="빠른 생성 개수"]') as HTMLInputElement).focus();
   await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })));
   expect(fetchImage).toHaveBeenCalledTimes(calls);
   (document.activeElement as HTMLElement).blur();
@@ -113,7 +115,7 @@ test('newly generated images append on the right and refresh preserves the curre
     session: quickSession, sceneType: 'scene', sceneName: 'default', path: 'outs/quick/default/4.png',
   } })));
   expect(fetchImage).toHaveBeenLastCalledWith('outs/quick/default/4.png');
-  expect((host.querySelector('[aria-label="퀵 생성 다음 이미지"]') as HTMLButtonElement).disabled).toBe(true);
+  expect((host.querySelector('[aria-label="빠른 생성 다음 이미지"]') as HTMLButtonElement).disabled).toBe(true);
   await act(async () => host.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })));
   expect(fetchImage).toHaveBeenLastCalledWith('outs/quick/default/3.png');
   await act(async () => imageEvents.dispatchEvent(new Event('updated')));
@@ -154,7 +156,7 @@ test('quick generation queues the selected count', async () => {
   });
 
   const count = host.querySelector(
-    '[aria-label="퀵 생성 개수"]',
+    '[aria-label="빠른 생성 개수"]',
   ) as HTMLInputElement;
   expect(count.value).toBe('10');
 
@@ -172,5 +174,14 @@ test('quick generation queues the selected count', async () => {
     quickScene,
     10,
   );
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+test('without an open project, generation uses the persistent quick workspace settings', async () => {
+  appState.curSession = undefined;
+  await act(async () => { root.render(<QuickModeTab />); await Promise.resolve(); });
+  const generate = Array.from(host.querySelectorAll('button')).find(button => button.textContent?.startsWith('생성 ('))!;
+  await act(async () => { generate.click(); await Promise.resolve(); });
+  expect(queueQuickScene).toHaveBeenCalledWith(quickSession, quickSession, quickScene, 10);
   expect(run).toHaveBeenCalledTimes(1);
 });

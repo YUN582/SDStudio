@@ -63,7 +63,7 @@ import {
   normalizePresetJson,
   readJSONFromPNG,
 } from './SessionService';
-import { action, observable, runInAction } from 'mobx';
+import { action, computed, observable, runInAction } from 'mobx';
 import {
   CharacterPreset,
   CharacterPrompt,
@@ -171,7 +171,58 @@ export class AppState {
   // storagePermissionGate 가 설정/해제. (권한 없이 진행하면 기존 파일이 FUSE 에
   // 숨어 "전부 증발"처럼 보이고 저장 충돌 2차 피해까지 나므로 진행 금지)
   @observable accessor storagePermissionBlocked: boolean = false;
-  @observable accessor curSession: Session | undefined = undefined;
+  @observable accessor projectSession: Session | undefined = undefined;
+  @observable.ref accessor quickSession: Session | undefined = undefined;
+  @observable accessor quickGenerationOpen: boolean = true;
+  private quickSessionLoading?: Promise<Session | null>;
+
+  // Editors use the selected project, or the persistent scratch workspace when no project is open.
+  @computed get curSession(): Session | undefined {
+    return this.projectSession ?? this.quickSession;
+  }
+
+  set curSession(session: Session | undefined) {
+    this.projectSession = session;
+    this.quickGenerationOpen = !session;
+  }
+
+  async ensureQuickGenerationSession(): Promise<Session | null> {
+    if (this.quickSession) return this.quickSession;
+    if (!this.quickSessionLoading) {
+      this.quickSessionLoading = templateService.ensureQuickGenProject().then(session => {
+        runInAction(() => {
+          if (session) {
+            // The prompt panel may be collapsed or closed on mobile. Generation must not rely on mounting it.
+            const type = session.selectedWorkflow?.workflowType ?? 'SDImageGen';
+            let presets = session.presets.get(type);
+            if (!presets?.length) {
+              const preset = workFlowService.buildPreset(type);
+              preset.name = 'default';
+              presets = [preset];
+              session.presets.set(type, presets);
+            }
+            if (!session.presetShareds.has(type)) session.presetShareds.set(type, workFlowService.buildShared(type));
+            if (!presets.some(preset => preset.name === session.selectedWorkflow?.presetName)) {
+              session.selectedWorkflow = { workflowType: type, presetName: presets[0].name };
+            }
+            sessionService.markDirty(session.name);
+          }
+          this.quickSession = session ?? undefined;
+        });
+        return session;
+      }).catch(() => {
+        this.pushMessage('빠른 생성 설정을 불러오지 못했습니다. 빠른 생성 버튼으로 다시 시도해주세요.', 'error');
+        return null;
+      }).finally(() => { this.quickSessionLoading = undefined; });
+    }
+    return this.quickSessionLoading;
+  }
+
+  openQuickGeneration() {
+    this.quickGenerationOpen = true;
+    this.curMainTab = 'other';
+    void this.ensureQuickGenerationSession();
+  }
   // 토스트 메시지: 각 항목이 고유 id를 가져 개별 타이머/개별 닫기가 가능하다.
   // kind = 색(오류 빨강·성공 초록·안내 중립) — pushMessage 의 kind 또는 문구 추론(models/toastKind.ts).
   @observable accessor messages: { id: number; text: string; kind: ToastKind }[] = [];
@@ -602,7 +653,7 @@ export class AppState {
   // 전역 액션. 세션 가드·모바일 적용중 선택 다이얼로그까지 여기서 처리한다.
   @action
   openCharacterPresets() {
-    if (!this.curSession) {
+    if (!this.projectSession) {
       this.pushMessage('프로젝트를 먼저 선택해주세요');
       return;
     }
@@ -626,16 +677,17 @@ export class AppState {
   // 현재 프로젝트 삭제(휴지통으로 이동) — 전역 액션 (SessionSelect 로컬에서 이관).
   @action
   deleteSession() {
+    if (!this.projectSession) return;
     this.pushDialog({
       type: 'confirm',
       // 대상 이름을 보인다(드로어 삭제와 같은 문구 — 2026-10-03 E1)
       ...deleteConfirmText({
         kind: 'project',
-        name: this.curSession?.name,
+        name: this.projectSession?.name,
         outcome: { trashDays: PROJECT_RETENTION_DAYS },
       }),
       callback: async () => {
-        const name = this.curSession?.name;
+        const name = this.projectSession?.name;
         if (!name) return;
         // 예외·다른 창 잠금(조용히 반환 — 목록에 남음)은 실패로 안내하고 열린 프로젝트를 유지한다(X4).
         // 현재 프로젝트 닫기는 공통 관문(projectDeleteFlow — 드로어·씬 템플릿·폴더 흐름과 같은 규칙).
@@ -1467,8 +1519,8 @@ export class AppState {
 
   // ── 백업/내보내기/가져오기: BackupService 로 분리됨 (UI 호환 위임) ──
   projectImportMenu() { return backupService.projectImportMenu(); }
-  projectExportMenu() { return backupService.projectExportMenu(); }
-  duplicateProject() { return backupService.duplicateProject(); }
+  projectExportMenu() { if (this.projectSession) return backupService.projectExportMenu(); }
+  duplicateProject() { if (this.projectSession) return backupService.duplicateProject(); }
   deleteFolderWithProjects(folder: string) { return backupService.deleteFolderWithProjects(folder); }
   folderBackupMenu(folder: string) { return backupService.folderBackupMenu(folder); }
   fullBackupMenu() { return backupService.fullBackupMenu(); }

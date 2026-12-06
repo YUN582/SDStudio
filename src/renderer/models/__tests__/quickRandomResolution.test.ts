@@ -59,3 +59,16 @@ test('fixed mode keeps the original count and handler path', async () => {
   expect((addTask.mock.calls as any[][])[0][0].job.overrideResolution).toBeUndefined();
   expect(capture).not.toHaveBeenCalled();
 });
+
+test('a standalone quick workspace resolves its own prompts, parameters and count', async () => {
+  const { scene, promptSession, preset, shared } = setup(false);
+  await queueQuickScene(promptSession as any, promptSession as any, scene as any, 4);
+  expect(addTask).toHaveBeenCalledTimes(1);
+  const [params, count] = (addTask.mock.calls as any[][])[0];
+  expect(params.session).toBe(promptSession);
+  expect(params.scene).toBe(scene);
+  expect(params.job.prompt).toEqual(expect.objectContaining({ text: 'girl' }));
+  expect(params.job.seed).toBe(shared.seed);
+  expect(count).toBe(4);
+  expect(preset.backend.type).toBe('NAI');
+});

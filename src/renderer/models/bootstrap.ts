@@ -55,7 +55,7 @@ export async function bootstrapApp(): Promise<void> {
   // (멀티 윈도우 W6, 데스크톱). curSession 변경 시 mobx reaction 으로 최소 침습 갱신.
   // 모바일은 작업표시줄이 없어 무의미하지만 무해하다.
   reaction(
-    () => appState.curSession?.name,
+    () => appState.projectSession?.name,
     (name) => {
       document.title = name ? `SDStudio — ${name}` : 'SDStudio';
     },
@@ -71,7 +71,7 @@ export async function bootstrapApp(): Promise<void> {
   let lockHeldSession: Session | undefined; // 락을 확보한 세션 (실패 복귀용)
   let lockSeq = 0; // 빠른 연속 전환 시 낡은 acquire 결과를 폐기하는 세대 번호
   reaction(
-    () => appState.curSession?.name,
+    () => appState.projectSession?.name,
     async (name, prevName) => {
       const seq = ++lockSeq;
       if (!name) {
@@ -84,7 +84,7 @@ export async function bootstrapApp(): Promise<void> {
         lockHeldSession = undefined;
         return;
       }
-      const session = appState.curSession;
+      const session = appState.projectSession;
       let ok = true;
       try {
         ok = await backend.acquireProjectLock(name);
@@ -387,6 +387,7 @@ export async function bootstrapApp(): Promise<void> {
     for (const r of results) {
       if (r.status === 'rejected') console.error('부팅 로드 실패(계속 진행):', r.reason);
     }
+    await appState.ensureQuickGenerationSession();
   } finally {
     // 준비 완료 — 메인 UI 게이트를 연다
     appState.bootReady = true;

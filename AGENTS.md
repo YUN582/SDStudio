@@ -35,6 +35,7 @@
 - Keep storage changes backward compatible. Update readers, writers, copy, import/export, rename, trash, restore, migration, and cleanup paths together when the data contract changes.
 - Preserve stable project IDs and relative asset references. Do not silently move or rewrite user files.
 - Reuse the existing UI design system and shared interactions for UI work.
+- `appState.projectSession` is the explicitly opened project. `curSession` falls back to the persistent quick-generation workspace when no project is open. Use `projectSession` for project selection, titles, locks and project deletion; editors and generation use `curSession`.
 - Do not make paid or remote image-generation requests for verification.
 
 ## Verification and delivery

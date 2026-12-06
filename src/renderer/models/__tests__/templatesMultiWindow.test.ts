@@ -191,7 +191,7 @@ describe('mergeTemplatesSidecar — 필드별 병합', () => {
     expect(Object.keys(out.templateApplications)).toEqual(['P', 'Q']);
   });
 
-  test('퀵 생성 이름: 이 창이 바꿨으면 이 창 값, 아니면 다른 창 값', () => {
+  test('빠른 생성 이름: 이 창이 바꿨으면 이 창 값, 아니면 다른 창 값', () => {
     const base = d({ quickGenName: 'Q' });
     expect(mergeTemplatesSidecar(base, d({ quickGenName: 'Q' }), d({ quickGenName: 'R' })).quickGenName).toBe('R');
     expect(mergeTemplatesSidecar(base, d({ quickGenName: 'L' }), d({ quickGenName: 'R' })).quickGenName).toBe('L');
@@ -201,7 +201,7 @@ describe('mergeTemplatesSidecar — 필드별 병합', () => {
   });
 
   test('병합이 고아 숨김을 만들면 숨김에서 뺀다(덜 숨기는 쪽)', () => {
-    // 이 창: 퀵 생성을 L 로 새로 지정(Q 숨김 해제) / 다른 창: 옛 Q 를 그대로 숨김에 둔 채 다른 변경
+    // 이 창: 빠른 생성을 L 로 새로 지정(Q 숨김 해제) / 다른 창: 옛 Q 를 그대로 숨김에 둔 채 다른 변경
     const base = d({ quickGenName: 'Q', hiddenNames: ['Q'] });
     const local = d({ quickGenName: 'L', hiddenNames: ['L'] });
     const remote = d({ quickGenName: 'Q', hiddenNames: ['Q', 'X'], sceneNames: ['X'] });
@@ -288,23 +288,34 @@ describe('두 창 — TemplateService.reloadExternal', () => {
     });
   });
 
-  test('신규(없음) 두 창: A 가 퀵 생성 프로젝트를 만든 뒤(알림 수신) B 가 요청 → 쓰기 충돌 없이 재사용, 「퀵 생성 (2)」 없음', async () => {
+  test('the former quick-generation workspace name is reused without renaming or duplicating it', async () => {
+    diskProjects.push('퀵 생성');
+    listed = ['퀵 생성'];
+    files.set(F, sidecar({ qg: '퀵 생성', hs: ['퀵 생성'] }));
+    const svc = new TemplateService();
+    await svc.ensureLoaded();
+    expect(await svc.ensureQuickGenProject()).toEqual({ name: '퀵 생성' });
+    expect(sessionService.add).not.toHaveBeenCalled();
+    expect(svc.quickGenName).toBe('퀵 생성');
+  });
+
+  test('신규(없음) 두 창: A 가 빠른 생성 프로젝트를 만든 뒤(알림 수신) B 가 요청 → 쓰기 충돌 없이 재사용, 「빠른 생성 (2)」 없음', async () => {
     const A = new TemplateService();
     const B = new TemplateService();
     await A.ensureLoaded();
     await B.ensureLoaded();
-    expect(await A.ensureQuickGenProject()).toEqual({ name: '퀵 생성' });
+    expect(await A.ensureQuickGenProject()).toEqual({ name: '빠른 생성' });
     await B.reloadExternal(); // A 저장 알림
-    expect(B.quickGenName).toBe('퀵 생성');
-    expect(await B.ensureQuickGenProject()).toEqual({ name: '퀵 생성' });
+    expect(B.quickGenName).toBe('빠른 생성');
+    expect(await B.ensureQuickGenProject()).toEqual({ name: '빠른 생성' });
     expect(sessionService.add).toHaveBeenCalledTimes(1);
-    expect(diskProjects).toEqual(['퀵 생성']);
+    expect(diskProjects).toEqual(['빠른 생성']);
     expect(notices.map((n) => n.type)).not.toContain('write-conflict');
     expect(B.loadFailed).toBe(false);
     // B 의 이후 저장도 차단되지 않고 A 의 지정을 지우지 않는다
     await B.setFolderTemplate('폴더', 'tplB');
-    expect(disk().quickGenProject).toBe('퀵 생성');
-    expect(disk().hiddenSceneTemplates).toEqual(['퀵 생성']);
+    expect(disk().quickGenProject).toBe('빠른 생성');
+    expect(disk().hiddenSceneTemplates).toEqual(['빠른 생성']);
     expect(disk().folderTemplates).toEqual({ 폴더: { templateId: 'tplB' } });
   });
 
@@ -315,7 +326,7 @@ describe('두 창 — TemplateService.reloadExternal', () => {
     await B.ensureLoaded();
     await A.ensureQuickGenProject();
     listed = []; // B 창은 A 가 만든 프로젝트를 아직 모른다
-    expect(await B.ensureQuickGenProject()).toEqual({ name: '퀵 생성' });
+    expect(await B.ensureQuickGenProject()).toEqual({ name: '빠른 생성' });
     expect(sessionService.update).toHaveBeenCalled();
     expect(sessionService.add).toHaveBeenCalledTimes(1);
     expect(notices.map((n) => n.type)).not.toContain('write-conflict');

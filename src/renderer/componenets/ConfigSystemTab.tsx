@@ -348,7 +348,7 @@ export const ExampleVibeCleanupSection = () => {
     const { summary, easyPresetCount } = summarizeExampleVibeScan(scan);
     const easyLine =
       easyPresetCount > 0
-        ? `\n퀵 생성 전용 프로젝트의 이지 모드 예제 프리셋 ${easyPresetCount}개도 함께 제거합니다.`
+        ? `\n빠른 생성 전용 프로젝트의 이지 모드 예제 프리셋 ${easyPresetCount}개도 함께 제거합니다.`
         : '';
     // 모바일은 영구 삭제(Enter 로 확정하지 않음), PC 는 OS 휴지통 이동 — LegacyCleanupSection 과 같은 두 문구 체계
     appState.pushDialog({
