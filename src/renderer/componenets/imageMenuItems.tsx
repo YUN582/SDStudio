@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { Item, ItemParams, Separator, Submenu } from 'react-contexify';
-import { FaExpand, FaExchangeAlt, FaFolderOpen, FaImages, FaShareSquare, FaThLarge } from 'react-icons/fa';
+import { FaExpand, FaExchangeAlt, FaFolderOpen, FaImage, FaImages, FaShareSquare, FaThLarge } from 'react-icons/fa';
 import { ActionIcon } from './ActionIcon';
 import { MenuItemLabel } from './ContextMenuList';
 
@@ -56,7 +56,10 @@ export function imageMenuItems({
     ...(kind !== 'image' ? [row('open-grid', '이미지 그리드로 이동', <FaThLarge size={14} />, {
       hidden: ({ props }: ItemParams<any>) => kind === 'gallery' && !props?.ctx?.openGrid,
     })] : []),
-    ...(!mobile ? [row('reveal', '파일 탐색기에서 열기', <FaFolderOpen size={14} />)] : []),
+    ...(!mobile ? [
+      row('open-viewer', '이미지 뷰어에서 열기', <FaImage size={14} />, { hidden: (params: ItemParams<any>) => !single(params) }),
+      row('reveal', '파일 탐색기에서 열기', <FaFolderOpen size={14} />),
+    ] : []),
     row('metadata', '메타 정보 보기', icon('gen-settings'), { hidden: (params: ItemParams<any>) => !single(params) }),
     <Separator key="navigation-library" />,
     <Submenu key="library" label={label('라이브러리에 추가', icon('global-presets'))} disabled={(params) => !single(params)}>

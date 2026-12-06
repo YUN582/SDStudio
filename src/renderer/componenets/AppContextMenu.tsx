@@ -905,6 +905,14 @@ export const AppContextMenu = observer(() => {
       appState.pushMessage('이미지 편집기를 열지 못했습니다. 설정에서 실행 파일을 확인해주세요.', 'error');
     }
   };
+  const openImageViewer = async (path: string | undefined) => {
+    if (!path) return;
+    try {
+      await backend.openPath(path);
+    } catch {
+      appState.pushMessage('이미지 뷰어를 열지 못했습니다. Windows 기본 사진 앱 설정을 확인해주세요.', 'error');
+    }
+  };
   const viewImageMetadata = async (path: string | undefined, scene?: GenericScene) => {
     if (!path) return;
     try {
@@ -945,6 +953,8 @@ export const AppContextMenu = observer(() => {
       void saveImageAsCharacterPreset(ctx2);
     } else if (id === 'save-artist') {
       saveImageToArtistLibrary(ctx2);
+    } else if (id === 'open-viewer') {
+      void openImageViewer(ctx2.path[0]);
     } else if (id === 'reveal') {
       revealImageInExplorer(ctx2.path[0]);
     } else if (id === 'image-edit' || id === 'edit-image') {
@@ -983,6 +993,8 @@ export const AppContextMenu = observer(() => {
       void saveImageAsCharacterPreset(props.ctx);
     } else if (id === 'save-artist') {
       saveImageToArtistLibrary(props.ctx);
+    } else if (id === 'open-viewer' && props.ctx.path?.length === 1) {
+      void openImageViewer(props.ctx.path[0]);
     } else if (id === 'reveal') {
       revealImageInExplorer(props.ctx.path?.[0]);
     } else if (id === 'open-grid') {
@@ -1092,6 +1104,8 @@ export const AppContextMenu = observer(() => {
       void historyTransformImage(ctx).catch(() => appState.pushMessage('이미지 변형을 열지 못했습니다.', 'error'));
     } else if (id === 'delete') {
       historyDeleteImage(ctx);
+    } else if (id === 'open-viewer') {
+      void openImageViewer(props.ctx.entry.path);
     } else if (id === 'reveal') {
       revealImageInExplorer(ctx.entry.path);
     } else if (id === 'image-edit' || id === 'edit-image') {

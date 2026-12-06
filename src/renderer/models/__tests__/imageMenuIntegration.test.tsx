@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, waitFor, within } from '@testing-library/react';
 
 const mockContexts: Record<string, any> = {};
-const mockBackend = { openImageEditor: jest.fn(), watchImage: jest.fn(), copyImageToClipboard: jest.fn(), getConfig: jest.fn() };
+const mockBackend = { openPath: jest.fn(), openImageEditor: jest.fn(), watchImage: jest.fn(), copyImageToClipboard: jest.fn(), getConfig: jest.fn() };
 const mockImages = { fetchImage: jest.fn() };
 const mockHistory = { resolve: jest.fn() };
 const mockAppend = jest.fn();
@@ -101,6 +101,7 @@ beforeEach(() => {
   mockContexts.image = { path: 'source.png', scene };
   mockContexts.history_image = { entry, onOpenImage: jest.fn() };
   mockBackend.openImageEditor.mockResolvedValue(undefined);
+  mockBackend.openPath.mockResolvedValue(undefined);
   mockBackend.watchImage.mockResolvedValue(undefined);
   mockImages.fetchImage.mockResolvedValue('data:image/png;base64,metadata-base64');
   mockBackend.getConfig.mockResolvedValue({ modelVersion: '4-5-full' });
@@ -111,6 +112,24 @@ function mountMenu(name: string) {
   const view = render(<AppContextMenu />);
   return within(view.getByRole('menu', { name }));
 }
+
+test.each(imageMenus)('%s opens the selected file in the system viewer without starting an editor watch', async name => {
+  const menu = mountMenu(name);
+  fireEvent.click(menu.getByRole('menuitem', { name: '이미지 뷰어에서 열기' }));
+  await waitFor(() => expect(mockBackend.openPath).toHaveBeenCalledWith('source.png'));
+  expect(mockBackend.watchImage).not.toHaveBeenCalled();
+});
+
+test('viewer errors produce a readable message', async () => {
+  mockBackend.openPath.mockRejectedValue(new Error('no default app'));
+  fireEvent.click(mountMenu('image').getByRole('menuitem', { name: '이미지 뷰어에서 열기' }));
+  await waitFor(() => expect(mockState.pushMessage).toHaveBeenCalledWith(expect.stringContaining('이미지 뷰어를 열지 못했습니다'), 'error'));
+});
+
+test('multiple selected images do not expose the single-image viewer action', () => {
+  mockContexts.gallary_image.path = ['source.png', 'second.png'];
+  expect(mountMenu('gallary_image').queryByRole('menuitem', { name: '이미지 뷰어에서 열기' })).toBeNull();
+});
 
 test.each(imageMenus)('%s has one editor, one metadata entry and one global-preset entry', (name) => {
   const menu = mountMenu(name);
