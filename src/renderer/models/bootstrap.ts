@@ -387,7 +387,12 @@ export async function bootstrapApp(): Promise<void> {
     for (const r of results) {
       if (r.status === 'rejected') console.error('부팅 로드 실패(계속 진행):', r.reason);
     }
-    await appState.ensureQuickGenerationSession();
+    const quick = await appState.ensureQuickGenerationSession();
+    if (!appState.projectSession && quick) {
+      appState.curSession = quick;
+    } else if (quick && appState.projectSession === quick) {
+      appState.openQuickGeneration();
+    }
   } finally {
     // 준비 완료 — 메인 UI 게이트를 연다
     appState.bootReady = true;

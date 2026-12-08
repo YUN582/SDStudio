@@ -183,7 +183,7 @@ export class AppState {
 
   set curSession(session: Session | undefined) {
     this.projectSession = session;
-    this.quickGenerationOpen = !session;
+    this.quickGenerationOpen = !session || session === this.quickSession;
   }
 
   async ensureQuickGenerationSession(): Promise<Session | null> {

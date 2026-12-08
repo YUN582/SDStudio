@@ -646,7 +646,7 @@ export const App = observer(() => {
         },
       },
       {
-          label: '캐릭터 프리셋',
+        label: '캐릭터 프리셋',
         content: (isActive: boolean) => <CharacterPresetTab isActive={isActive} />,
         emoji: <ActionIcon id="character-presets" />,
         banToggle: true,
@@ -655,7 +655,7 @@ export const App = observer(() => {
     ] : []),
     {
       label: '빠른 생성',
-      hidden: true,
+      id: 'quick-generation',
       // isActive: 모바일 V2 에서 활성일 때만 하단 바 자리를 [생성][해상도]로 쓴다
       content: (isActive: boolean) => <QuickModeTab isActive={isActive} />,
       emoji: <FaBolt />,
@@ -674,7 +674,7 @@ export const App = observer(() => {
       },
     }] : []),
   ];
-  const quickTabIndex = tabs.findIndex(tab => tab.hidden);
+  const quickTabIndex = tabs.findIndex(tab => tab.id === 'quick-generation');
   const activeMainTab = appState.quickGenerationOpen ? quickTabIndex :
     selectedProjectTab < tabs.length ? selectedProjectTab : 0;
   useEffect(() => {

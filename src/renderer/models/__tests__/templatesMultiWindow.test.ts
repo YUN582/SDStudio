@@ -297,6 +297,14 @@ describe('두 창 — TemplateService.reloadExternal', () => {
     expect(await svc.ensureQuickGenProject()).toEqual({ name: '퀵 생성' });
     expect(sessionService.add).not.toHaveBeenCalled();
     expect(svc.quickGenName).toBe('퀵 생성');
+    expect(svc.filterVisibleProjects(['퀵 생성'])).toEqual(['퀵 생성']);
+  });
+
+  test('quick-generation projects are visible while scene templates remain hidden', async () => {
+    files.set(F, sidecar({ qg: 'Q', st: ['Template'], hs: ['Q', 'Template'] }));
+    const svc = new TemplateService();
+    await svc.ensureLoaded();
+    expect(svc.filterVisibleProjects(['Q', 'Template', 'User project'])).toEqual(['Q', 'User project']);
   });
 
   test('신규(없음) 두 창: A 가 빠른 생성 프로젝트를 만든 뒤(알림 수신) B 가 요청 → 쓰기 충돌 없이 재사용, 「빠른 생성 (2)」 없음', async () => {

@@ -510,7 +510,8 @@ export class TemplateService {
   // 프로젝트 이름 목록에서 숨김 템플릿을 제외한다 — 목록 표시 지점 공용 헬퍼.
   filterVisibleProjects(names: string[]): string[] {
     if (this.hiddenNames.length === 0) return names;
-    return names.filter((n) => !this.hiddenNames.includes(n));
+    // Quick generation is now a navigable project; keep its legacy storage designation intact.
+    return names.filter((n) => n === this.quickGenName || !this.hiddenNames.includes(n));
   }
 
   listSceneTemplates(): string[] {

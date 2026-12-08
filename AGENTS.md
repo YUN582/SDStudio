@@ -35,7 +35,7 @@
 - Keep storage changes backward compatible. Update readers, writers, copy, import/export, rename, trash, restore, migration, and cleanup paths together when the data contract changes.
 - Preserve stable project IDs and relative asset references. Do not silently move or rewrite user files.
 - Reuse the existing UI design system and shared interactions for UI work.
-- `appState.projectSession` is the explicitly opened project. `curSession` falls back to the persistent quick-generation workspace when no project is open. Use `projectSession` for project selection, titles, locks and project deletion; editors and generation use `curSession`.
+- `appState.projectSession` is the opened project. Startup opens the designated quick-generation project unless a specific project was requested for that window. `curSession` falls back to the quick workspace before project selection. Use `projectSession` for selection, titles, locks and project deletion; editors and generation use `curSession`. Quick generation uses the main tab row; its legacy hidden storage designation does not hide it from the project list.
 - Do not make paid or remote image-generation requests for verification.
 
 ## Verification and delivery

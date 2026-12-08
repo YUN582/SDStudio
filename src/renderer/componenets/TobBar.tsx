@@ -21,7 +21,6 @@ import ModelFamilySwitch from './ModelFamilySwitch';
 import Tooltip from './Tooltip';
 import { useGlobalModelVersion } from './useGlobalModelVersion';
 import { NAI_REFERENCE_ANLAS_PER_IMAGE, referenceAnlasPerImage } from '../backends/genVendors/naiReference';
-import { QuickGenerationButton } from './QuickGenerationButton';
 
 export const AppToolbarControls = observer(() => {
   const modelVersion = useGlobalModelVersion();
@@ -229,7 +228,7 @@ const TobBar = observer(() => {
   return (
     <div data-app-titlebar="" className={'zone-bar titlebar-drag flex border-b line-color px-3 items-center select-none gap-2 ' + (isMobile ? 'py-2' : 'h-8 flex-none')}>
       <div className="titlebar-no-drag hidden lg:flex text-sm text-sky-500 font-bold dark:text-white">SDStudio</div>
-      {isMobile && <><QuickGenerationButton /><AppToolbarControls /></>}
+      {isMobile && <AppToolbarControls />}
       {!isMobile && <div className="titlebar-no-drag flex items-center ml-auto -mr-1">
         <button className="window-control-btn" aria-label="최소화" onClick={() => window.electron?.ipcRenderer.invoke('window-minimize')}><VscChromeMinimize size={16} /></button>
         <button className="window-control-btn" aria-label={isMaximized ? '이전 크기로' : '최대화'} onClick={async () => {

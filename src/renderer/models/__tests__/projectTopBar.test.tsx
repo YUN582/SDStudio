@@ -1,7 +1,7 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 let mobile = false;
-const appState = { uiLayoutTemplate: 'classic', uiToolbar: {}, genWidget: { detached: false }, genControlOverlayCount: 0, mobileV2QuickBar: false, quickGenerationOpen: true, openQuickGeneration: jest.fn() };
+const appState = { uiLayoutTemplate: 'classic', uiToolbar: {}, genWidget: { detached: false }, genControlOverlayCount: 0, mobileV2QuickBar: false };
 jest.mock('..', () => ({ get isMobile() { return mobile; } }));
 jest.mock('../AppService', () => ({ appState }));
 jest.mock('../mobileV2', () => ({ isV2: () => false, V2_QUICK_BAR_SLOT_ID: 'quick' }));
@@ -36,13 +36,9 @@ test('mobile keeps its own project placement', () => {
   expect(screen.queryByTestId('project-selector')).toBeNull();
 });
 
-test.each(['classic', 'compact', 'sidebar', 'modern'])('%s exposes quick generation in the app toolbar without a project', layout => {
+test.each(['classic', 'compact', 'sidebar', 'modern'])('%s leaves quick-generation navigation to the main tabs', layout => {
   appState.uiLayoutTemplate = layout;
-  const view = render(<ProjectTopBar />);
-  const button = screen.getByRole('button', { name: '빠른 생성' });
-  expect(button.getAttribute('aria-pressed')).toBe('true');
-  expect(view.container.querySelector('[data-project-top-bar]')?.contains(button)).toBe(true);
-  fireEvent.click(button);
-  expect(appState.openQuickGeneration).toHaveBeenCalled();
+  render(<ProjectTopBar />);
+  expect(screen.queryByRole('button', { name: '빠른 생성' })).toBeNull();
 });
 // Startup help is now in LayoutTab; configScreenSplit.test.tsx covers its default, opt-in and save behavior.
